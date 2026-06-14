@@ -1,0 +1,21 @@
+{
+  "total_tiles": 4,
+  "deck": [
+    {
+      "code": "FFFF/m",
+      "quantity": 1
+    },
+    {
+      "code": "CFFF",
+      "quantity": 1
+    },
+    {
+      "code": "FCFC/f",
+      "quantity": 1
+    },
+    {
+      "code": "CFCF/c",
+      "quantity": 1
+    }
+  ]
+}

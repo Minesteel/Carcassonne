@@ -1,0 +1,25 @@
+{
+  "bias": -0.2,
+  "meanRewardWeight": 1.35,
+  "explorationWeight": 0.45,
+  "priorWeight": 1.1,
+  "uctExplorationWeight": 1.2,
+  "mlBlend": 0.6,
+  "uctBlend": 0.4,
+  "minPriorCount": 5,
+  "globalPrior": 0.5,
+  "actionPriors": {
+    "strong-action": {
+      "count": 48,
+      "meanReward": 0.86
+    },
+    "weak-action": {
+      "count": 41,
+      "meanReward": 0.21
+    },
+    "balanced-action": {
+      "count": 26,
+      "meanReward": 0.55
+    }
+  }
+}

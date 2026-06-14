@@ -1,0 +1,105 @@
+package fr.ubordeaux.pdp.carcassonne.controller.command;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import fr.ubordeaux.pdp.carcassonne.config.GameConfig;
+import fr.ubordeaux.pdp.carcassonne.model.GameState;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+@SuppressWarnings({"checkstyle:MissingJavadocType", "checkstyle:MagicNumber"})
+class ShowHistoryCommandTest {
+
+  private final ShowHistoryCommand cmd = new ShowHistoryCommand();
+  private CommandContext ctx;
+  private CapturingOutput out;
+
+  @BeforeEach
+  void setUp() {
+    ctx = new CommandContext();
+    ctx.setConfig(new GameConfig.Builder().seed(42).build());
+    out = new CapturingOutput();
+    ctx.setOutput(out);
+  }
+
+  private void execute(String... args) throws CommandException {
+    ctx.setParsedCommand(new ParsedCommand("show", List.of(), List.of(args)));
+    cmd.execute(ctx);
+  }
+
+  @Test
+  void testGetName() {
+    assertEquals("show", cmd.getName());
+  }
+
+  @Test
+  void testGetHelp() {
+    assertNotNull(cmd.getHelp());
+    assertTrue(cmd.getHelp().contains("history"));
+  }
+
+  @Test
+  void testIsValidInStateInGame() {
+    assertTrue(cmd.isValidInState(GameState.IN_GAME));
+  }
+
+  @Test
+  void testIsValidInStateGameOver() {
+    assertTrue(cmd.isValidInState(GameState.GAME_OVER));
+  }
+
+  @Test
+  void testIsNotValidInStateInit() {
+    assertFalse(cmd.isValidInState(GameState.INIT));
+  }
+
+  @Test
+  void testWrongSubcommandThrows() {
+    assertThrows(CommandException.class, () -> execute("score"));
+  }
+
+  @Test
+  void testEmptyHistory() throws CommandException {
+    execute("history");
+    assertTrue(out.get().contains("No moves yet"));
+  }
+
+  @Test
+  void testNonEmptyHistory() throws CommandException {
+    ctx.addToHistory("Alice placed tile #1");
+    ctx.addToHistory("Bob placed tile #2");
+    execute("history");
+    assertTrue(out.get().contains("Move History"));
+    assertTrue(out.get().contains("1."));
+    assertTrue(out.get().contains("2."));
+    assertTrue(out.get().contains("Alice"));
+  }
+
+  private static class CapturingOutput implements CommandOutput {
+    private final StringBuilder buf = new StringBuilder();
+
+    @Override
+    public void println(String msg) {
+      buf.append(msg).append('\n');
+    }
+
+    @Override
+    public void print(String msg) {
+      buf.append(msg);
+    }
+
+    @Override
+    public void printf(String fmt, Object... args) {
+      buf.append(String.format(fmt, args));
+    }
+
+    public String get() {
+      return buf.toString();
+    }
+  }
+}

@@ -1,0 +1,1398 @@
+\documentclass[a4paper]{article}
+
+\usepackage{pdp}
+\usepackage{dirtree}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{caption}
+\captionsetup[lstlisting]{labelformat=empty}
+\renewcommand{\lstlistingname}{}
+\usepackage{longtable}
+\usepackage{hyperref} 
+\usepackage{amsmath}
+\usepackage{float}
+\usepackage[french, ruled, vlined]{algorithm2e}
+
+% Allow line breaks in \texttt{} words
+\newcommand{\origTexttt}[1]{{\ttfamily #1}}
+\usepackage[htt]{hyphenat}
+\tolerance=1000
+\emergencystretch=2em
+\sloppy
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+
+\lstset{
+    inputencoding=utf8,
+    extendedchars=true,
+    literate=
+        {á}{{\'a}}1 {à}{{\`a}}1 {â}{{\^a}}1 {ä}{{\"a}}1
+        {ç}{{\c c}}1
+        {é}{{\'e}}1 {è}{{\`e}}1 {ê}{{\^e}}1 {ë}{{\"e}}1
+        {í}{{\'i}}1 {ì}{{\`i}}1 {î}{{\^i}}1 {ï}{{\"i}}1
+        {ô}{{\^o}}1 {ö}{{\"o}}1
+        {ù}{{\`u}}1 {û}{{\^u}}1 {ü}{{\"u}}1
+        {ÿ}{{\"y}}1
+        {œ}{{\oe}}1 {Œ}{{\OE}}1
+        {æ}{{\ae}}1 {Æ}{{\AE}}1
+        {×}{{$\times$}}1 {°}{{$^\circ$}}1 {∪}{{$\cup$}}1,
+}
+
+%------------------------------------------------------------------------------
+%	REPORT INFORMATION
+%------------------------------------------------------------------------------
+
+\title{Carcassonne Java}
+\subtitle{Rapport final}
+\author{Maxime Cottavoz, Enzo Minery, Loris Pineaud, Mathis Bensacq, Théo Cousineau}
+
+%------------------------------------------------------------------------------
+
+\begin{document}
+
+%------------------------------------------------------------------------------
+%	TITLE PAGE
+%------------------------------------------------------------------------------
+
+\maketitle
+\thispagestyle{empty}
+
+%------------------------------------------------------------------------------
+%	MAIN MATTER
+%------------------------------------------------------------------------------
+
+\section{Introduction} \label{sec:introduction}
+Ce rapport présente le projet \textit{Carcassonne}, une implémentation en Java du jeu de tuiles stratégique. \newline
+Il a pour objectif de présenter de manière structurée le sujet, les choix techniques réalisés et l'état d'avancement du projet. \newline
+
+Ce document est organisé de la manière suivante :
+\begin{itemize}
+    \item une \textbf{explication détaillée du sujet}, comprenant l'historique du jeu, ses règles, l'existant et les principales références ;
+    \item une partie consacrée aux \textbf{algorithmes et structures de données}, avec les structures employées et les principaux algorithmes utilisés dans le projet ;
+    \item une présentation de l'\textbf{architecture du projet}, avec le découpage en modules, les dépendances et les interfaces principales ;
+    \item une \textbf{explication approfondie de deux fonctionnalités réalisées}, à savoir le calcul des points et le système d'invitations réseau ;
+    \item une \textbf{revue critique du projet}, qui permettra de revenir sur ce qui a été fait, ce qui reste à faire, les limites rencontrées, les performances observées et les améliorations possibles ;
+    \item enfin, en annexe, la \textbf{liste des 40 besoins} avec leur état d'avancement (fait, partiel, non fait).
+\end{itemize}
+
+\section{Contexte et Existant} \label{sec:contexte}
+
+\subsection{Historique} \label{subsec:historique}
+Carcassonne est un jeu de société moderne créé par Klaus-Jürgen Wrede et publié pour la première fois en 2000. Il s'agit d'un jeu à \textbf{information parfaite} : à tout instant, l'état complet du plateau, les scores et les meeples de chaque joueur sont visibles par tous. Le jeu s'inscrit dans la famille des jeux de placement de tuiles, dans lesquels les joueurs construisent progressivement l'aire de jeu au fil de la partie au lieu d'évoluer sur un plateau figé dès le départ. Son univers s'inspire de la cité médiévale de Carcassonne, dans le sud de la France, dont l'image de ville fortifiée a directement nourri l'identité visuelle et thématique du jeu \cite{story_carcassonne,carcassonne_rules_2014}. \newline
+
+Au fil des années, Carcassonne a connu de nombreuses extensions et adaptations. Parmi les plus connues figure \textit{The River}, qui modifie la phase d'ouverture en imposant une construction initiale autour d'une rivière avant de revenir aux tuiles classiques. D'autres extensions enrichissent encore les mécaniques, les conditions de score ou le nombre de joueurs. Cette capacité d'extension explique en partie l'intérêt du jeu dans un projet informatique : elle oblige à concevoir un moteur suffisamment modulaire pour gérer des variantes de règles, tout en conservant une base cohérente pour les placements, le calcul des scores et le déroulement des tours. \newline
+
+Dans le cadre de ce projet, Carcassonne constitue donc un sujet particulièrement pertinent. Il mobilise à la fois de la modélisation d'état, des algorithmes de parcours pour valider les placements et calculer les scores, une architecture logicielle propre pour séparer modèle, vue, contrôleur et réseau, ainsi qu'une réflexion sur l'extensibilité du système. L'historique du jeu n'est donc pas seulement un contexte culturel : il éclaire aussi plusieurs choix techniques effectués dans notre implémentation.
+
+\subsection{Règles du Jeu} \label{subsec:regles}
+Les règles suivantes sont basées sur le manuel officiel \cite{carcassonne_rules_2014}, édition 2014.
+
+\subsubsection{Matériel} \label{subsubsec:materiel}
+\begin{itemize}
+    \item 72 tuiles de base (84 avec l'extension "The River"), dont chaque côté peut représenter :
+    \begin{itemize}
+    \item \textbf{Une route} : 1 point par tuile de la route complète.
+    \item \textbf{Une ville} : 2 points par tuile de la ville complète (+ bonus avec les blasons).
+    \item \textbf{Un monastère} : 1 point par tuile adjacente quand il est entouré.
+    \item \textbf{Un champ} : 3 points pour le propriétaire du champ pour chaque ville complète construite sur celui-ci.
+    \end{itemize}
+    \item 64 pions au total, appelés "meeples", répartis en 8 couleurs différentes, soit 8 meeples par couleur. Un meeple est un pion en bois représentant l'occupation d'une structure par un joueur ; il peut être placé sur une ville, une route, un monastère ou un champ afin d'en revendiquer le contrôle.
+    \item 1 tuile de départ (fixe, avec une ville et des routes).
+    \item 1 règle du jeu et 1 aide-mémoire des scores.
+\end{itemize}
+
+\subsubsection{Déroulement d'une Partie} \label{subsubsec:deroulement}
+Une partie de Carcassonne commence par une phase de préparation simple. La tuile de départ est placée au centre de la table, puis les autres tuiles sont mélangées et empilées face cachée afin de constituer la pioche. Chaque joueur choisit ensuite une couleur et prend les huit meeples correspondants. Cette préparation fixe le point de départ commun à tous les joueurs et garantit que le plateau se construira progressivement à partir d'un noyau initial.
+
+À chaque tour, le joueur actif pioche d'abord une tuile. Il doit ensuite la placer sur le plateau en respectant deux contraintes fondamentales : la tuile doit toucher au moins une tuile déjà posée, et tous les bords en contact doivent être compatibles. Une route doit donc rejoindre une route, une ville doit se prolonger par une ville, et un champ doit rester en continuité avec un champ. Il peut arriver qu'une tuile ne puisse être placée nulle part sur le plateau sans enfreindre ces règles de connexion ; dans ce cas, elle est écartée et le joueur en pioche une autre.
+
+Après avoir posé sa tuile, le joueur peut choisir de placer un meeple sur l'une des structures de cette tuile nouvellement jouée, par exemple une ville, une route, un monastère ou un champ. Ce placement reste facultatif, mais il est soumis à une contrainte importante : il est interdit de poser un meeple sur une structure déjà occupée. Si, grâce au placement de la tuile, une structure est complétée, les points correspondants sont immédiatement calculés et attribués au joueur ou aux joueurs concernés. Les meeples engagés sur cette structure sont alors rendus à leurs propriétaires et redeviennent disponibles pour les tours suivants.
+
+La partie s'achève lorsque la dernière tuile a été jouée, ou lorsqu'il n'est plus possible de poursuivre le déroulement normal du jeu. À ce moment-là, les structures incomplètes encore présentes sur le plateau sont évaluées selon les règles de fin de partie \cite{carcassonne_rules_2014}. Le vainqueur est alors le joueur ayant accumulé le plus de points au terme de ce calcul final.
+
+\subsubsection{Règles de Placement des Tuiles} \label{subsubsec:placement_tuiles}
+Le placement des tuiles constitue la règle centrale de Carcassonne. Chaque nouvelle tuile doit être placée de façon à prolonger correctement le plateau déjà construit. Cela signifie qu'elle ne peut jamais être posée isolément : au moins un de ses côtés doit être adjacent à une tuile existante. En outre, les connexions doivent être cohérentes. Une ville doit prolonger une ville, une route doit rejoindre une route, et un champ doit rester en continuité avec un champ. Le monastère, quant à lui, n'impose pas de connexion de même nature sur ses côtés, mais la tuile qui le porte doit tout de même respecter les règles générales de contact avec les tuiles voisines.
+
+Ces contraintes rendent certains placements invalides. Il est par exemple interdit de placer une tuile de façon à faire toucher directement une route et une ville, ou à créer une rupture de continuité entre deux zones qui devraient être de même type. Une tuile composée uniquement de champs, telle qu'une tuile de type \texttt{FFFF}, ne peut être jouée que si au moins un de ses côtés prolonge effectivement un champ déjà présent sur le plateau. De la même manière, une tuile mixte comme \texttt{RCFR} doit être orientée de sorte que ses segments compatibles rejoignent des segments de même nature sur les tuiles voisines.
+
+La première tuile jouée après la tuile de départ doit nécessairement venir s'y raccorder. Plus généralement, toutes les tuiles placées au cours de la partie participent à une construction continue du plateau : on ne peut ni poser une tuile "en l'air", ni ignorer les contraintes locales de voisinage. Cette règle est essentielle, car elle garantit la cohérence géométrique du plateau et conditionne ensuite la validité du calcul des structures et du score.
+
+\subsubsection{Règles de Placement des Meeples} \label{subsubsec:placement_meeples}
+Le placement d'un meeple permet à un joueur de revendiquer une structure afin de marquer des points lorsqu'elle sera évaluée. Un meeple peut être posé sur une section de ville, sur une route, sur un monastère ou sur un champ, selon la zone représentée sur la tuile que le joueur vient tout juste de placer. Le rôle stratégique du meeple est donc fondamental : il transforme une simple extension du plateau en opportunité de score future.
+
+Ce placement reste cependant encadré par plusieurs règles strictes. D'abord, un joueur ne peut placer qu'un seul meeple à la fois, et uniquement sur la tuile qu'il vient de jouer. Ensuite, la structure choisie ne doit pas déjà être occupée par un autre meeple, même si cette occupation provient d'une continuité de structure étendue sur plusieurs tuiles. Cette contrainte empêche un joueur de s'approprier directement une structure déjà revendiquée par un adversaire.
+
+Une fois placé, le meeple reste sur le plateau jusqu'à ce que la structure correspondante soit complétée ou, dans le cas des champs, jusqu'à la fin de la partie. Lorsqu'une ville, une route ou un monastère est achevé, les points sont attribués puis le meeple est rendu à son propriétaire. Cette mécanique introduit une tension stratégique importante : placer un meeple permet d'espérer un gain de points, mais immobilise temporairement une ressource limitée qui pourrait manquer plus tard.
+
+\subsubsection{Calcul des Points} \label{subsubsec:calcul_points}
+\begin{table}[H]
+    \centering
+    \begin{tabular}{|l|l|l|}
+        \hline
+        \textbf{Structure} & \textbf{Règles de Complétion} & \textbf{Points}                       \\ \hline
+        Ville              & Fermeture complète (murs)     & 2 pts par tuile + 2 pts par bouclier. \\ \hline
+        Route              & Connexion entre 2 extrémités  & 1 pt par tuile.                       \\ \hline
+        Monastère          & Entouré de 8 tuiles           & 1 pt par tuile adjacente + monastère. \\ \hline
+        Champ              & Fin de partie                 & 3 pts par ville adjacente.            \\ \hline
+    \end{tabular}
+    \caption{Règles de calcul des points d'après les règles officielles de Carcassonne (2014).}
+    \label{tab:scoring_rules}
+\end{table}
+
+\subsubsection{Extensions} \label{subsubsec:extensions}
+Parmi les extensions les plus connues de Carcassonne, \textit{The River} modifie le début de partie en ajoutant 12 tuiles spécifiques formant une rivière. Ces tuiles doivent être jouées en premier, avant de revenir au paquet de tuiles classique. Cette extension change donc principalement la phase d'ouverture en imposant une construction initiale plus contrainte et plus variée. Dans sa forme la plus simple, elle interdit également le placement de meeples sur la rivière, ce qui évite de transformer cette zone de départ en source immédiate de points et conserve son rôle de structure d'introduction au plateau.
+
+\subsection{Complexité} \label{subsec:complexite}
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|c|c|}
+\hline
+\textbf{Jeu}                      & \textbf{Espace d'états}       & \textbf{Arbre de jeu} \\ \hline
+Échecs                            & $10^{46}$                     & $10^{123}$            \\ \hline
+Carcassonne (base + The River)    & $>10^{50}$ \cite{heyden_2009} & $8.8 \times 10^{194}$ \\ \hline
+Go (19x19)                        & $10^{170}$                    & $10^{360}$            \\ \hline
+\end{tabular}
+\caption{Comparaison des complexités. Carcassonne ($>10^{50}$) est \textbf{plus complexe} que les échecs ($10^{46}$) mais moins que le Go ($10^{170}$). Source : \cite{heyden_2009}.}
+\label{tab:complexite}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Calcul de l'espace d'états} \cite{heyden_2009} :
+          L'espace d'états correspond au nombre de plateaux distincts atteignables au cours d'une partie. Chacune des 72 tuiles peut être placée en 4 orientations à n'importe quelle position libre adjacente, et chaque placement peut être accompagné d'un placement de meeple optionnel sur l'une des structures de la tuile. Le nombre de configurations résultantes dépend donc à la fois de l'ordre de tirage des tuiles, de leurs orientations, de leurs positions et des choix de meeples. Heyden \cite{heyden_2009} estime ce nombre en s'appuyant sur le dénombrement des polyominoes libres (formes de plateaux possibles) combiné aux permutations de tuiles sous contraintes de connexion.
+          \begin{itemize}
+              \item \textbf{Jeu de base} (72 tuiles) : $>10^{50}$ configurations distinctes.
+              \item \textbf{Avec "The River"} (84 tuiles) : $>10^{58}$ (les 12 tuiles supplémentaires augmentent les combinaisons possibles).
+          \end{itemize}
+
+    \item \textbf{Calcul de l'arbre de jeu} :
+          Le facteur de branchement moyen est estimé à 55 coups par tour pour une partie de 71 tours (72 tuiles moins la tuile de départ). Ce facteur varie considérablement au cours de la partie : en début de partie, peu de positions sont adjacentes au plateau et le facteur est faible (10--20 coups). En milieu de partie, le plateau s'étend et le nombre de positions libres adjacentes augmente, pouvant atteindre 100--150 coups possibles (positions $\times$ rotations $\times$ choix de meeple). En fin de partie, le plateau se densifie et les possibilités diminuent à nouveau. La taille totale de l'arbre de jeu est estimée par $55^{71} \approx 8.8 \times 10^{194}$, ce qui dépasse de loin les capacités d'exploration exhaustive et justifie le recours à des heuristiques et à des algorithmes d'élagage.
+
+\end{itemize}
+
+\subsection{Existant} \label{subsec:existant}
+
+Plusieurs implémentations numériques de Carcassonne existent, dans des contextes variés allant du jeu vidéo commercial au projet académique. L'implémentation la plus connue est la version disponible sur la plateforme Steam, développée en C++/Unity par Asmodee Digital \cite{carcassonne_rules_2014}. Cette version propose un moteur de jeu complet avec intelligence artificielle, matchmaking en ligne, et support de nombreuses extensions. Elle constitue une référence fonctionnelle mais son code source est propriétaire et inaccessible.
+
+Dans le monde open-source, le projet jCarcassonne (disponible sur GitHub) propose une implémentation en Java suivant le patron MVC. Ce projet couvre les règles de base du jeu et utilise un mélange naïf pour la pioche. 
+
+Les travaux académiques d'Ameneyro et al. \cite{ameneyro_2020} et de Heyden \cite{heyden_2009} nous ont aidé dans le domaine de l'intelligence artificielle. Ameneyro et al. démontrent l'efficacité du MCTS pour Carcassonne, avec des résultats supérieurs aux heuristiques simples lorsque le budget de simulation est suffisant. Heyden explore l'utilisation du Minimax avec élagage alpha-beta et propose des heuristiques spécifiques au jeu.
+
+\subsubsection*{Bibliothèques Utilisées}
+Le projet s'appuie sur plusieurs bibliothèques externes : JavaFX pour l'interface graphique, JLine pour la complétion automatique en CLI, JUnit 5 et Mockito pour les tests, Jackson pour la sérialisation JSON des messages réseau et des sauvegardes, et JaCoCo pour la mesure de couverture de code. L'outil de build Maven orchestre la compilation, les tests, la vérification Checkstyle et la génération des rapports de couverture.
+
+\subsubsection*{Références Clés}
+\begin{itemize}
+    \item \textbf{Parcours de graphes} : \cite{cormen_2009}.
+    \item \textbf{Mélange Fisher-Yates} : \cite{fisher_yates_1938}.
+    \item \textbf{Génération aléatoire} : \cite{osdev_rng}.
+\end{itemize}
+
+
+\section{Algorithmes et Structures de Données} \label{sec:algorithmes}
+
+\subsection{Structures de données} \label{subsec:structures_donnees}
+
+\subsubsection{Grille de tuiles}
+\begin{sloppypar}
+La grille de tuiles est représentée par une \texttt{Map<Position, Tile>} où \texttt{Position} encapsule les coordonnées entières $(x, y)$. Ce choix par rapport à un tableau bidimensionnel classique présente plusieurs avantages. D'abord, la grille ne nécessite aucune allocation préalable : seules les positions effectivement occupées consomment de la mémoire. Ensuite, l'accès à une tuile par ses coordonnées se fait en $O(1)$ amorti grâce au \texttt{HashMap}. Enfin, la grille peut s'étendre dans toutes les directions sans redimensionnement ni décalage d'indices, ce qui est essentiel pour Carcassonne où le plateau grandit de manière imprévisible à partir du centre.
+
+La classe \texttt{Board} encapsule cette grille et fournit les opérations d'ajout et de suppression d'une tuile à une position ainsi qu'une méthode pour vérifier la validité d'un coup.
+\end{sloppypar}
+
+\subsubsection{Graphe de topologie}
+Le graphe de topologie est représenté par une liste d'adjacences \texttt{AdjacencyList<TileSegment>}. Chaque tuile est découpée en \textit{segments} qui correspondent aux différentes zones présentes sur la tuile (ville, route, champ, monastère). Chaque segment constitue un nœud du graphe. Lorsqu'une tuile est posée sur le plateau, ses segments sont connectés par des arêtes aux segments compatibles des tuiles voisines (une ville vers une ville, un champ vers un champ, etc.). Par exemple, si un côté de tuile est une route, ce côté produit trois segments : un segment \textit{Road} au centre et deux segments \textit{Field} de part et d'autre.
+
+La représentation par liste d'adjacences a été choisie car le graphe de topologie est creux : chaque segment est connecté à un nombre limité de voisins. Un parcours BFS ou DFS depuis un segment permet de retrouver rapidement l'ensemble de la composante connexe correspondant à une structure complète. Le graphe est construit de manière incrémentale : à chaque nouveau placement de tuile, seules les arêtes entre les nouveaux segments et les segments existants des tuiles voisines sont ajoutées.
+
+\subsubsection{Historique (Undo/Redo)}
+L'historique est représenté par deux piles \texttt{Stack<UndoRedo>}, une pour les actions effectuées (pour le ``Undo'') et une pour les actions annulées (pour le ``Redo''). Chaque entrée capture un instantané complet de l'action : la tuile posée, sa position et sa rotation, le meeple éventuellement placé, et les scores avant l'action. Cette approche par mementos est plus coûteuse en mémoire qu'un stockage différentiel, mais elle simplifie considérablement l'annulation en évitant les problèmes de reconstruction d'état intermédiaire.
+
+\subsection{Algorithmes} \label{subsec:algorithmes}
+
+\subsubsection{Parcours de graphes}\label{subsubsec:parcours_graphes}
+
+L'algorithme de parcours de graphes est utilisé dans plusieurs contextes du jeu, notamment dans le calcul des scores ou dans la validation du placement des meeples. 
+On a choisi d'implémenter un parcours en largeur (BFS) pour retrouver les composantes connexes à partir d'un nœud de départ.
+En l'occurrence, sur le graphe de topologie où les nœuds sont des segments de tuiles, ce parcours permet de retrouver tous les éléments d'une structure.
+
+\begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signature de \texttt{getConnectedComponents}},
+        label=lst:getConnectedComponentsSig
+    ]
+  public Set<T> getConnectedComponents(T targetNode) {
+    Set<T> visited = new HashSet<>();
+    if (adjacencyList.isEmpty()) {
+      return visited;
+    }
+
+        Queue<T> queue = new LinkedList<>();
+        queue.add(targetNode);
+    visited.add(targetNode);
+
+        while (!queue.isEmpty()) {
+            T current = queue.poll();
+      for (T neighbor : getNeighbors(current)) {
+        if (!visited.contains(neighbor)) {
+          visited.add(neighbor);
+                    queue.add(neighbor);
+        }
+      }
+    }
+    return visited;
+  }
+\end{lstlisting}
+
+\subsubsection{Mélange de tuiles} \label{subsubsec:melange_tuiles}
+
+\paragraph{Présentation des algorithmes.} \label{subsec:presentation_algos}
+
+\begin{itemize}
+    \item \textbf{Objectif} : Obtenir un mélange de tuiles pour construire une pioche.
+    \item \textbf{Contraintes} : La pile doit être aléatoire pour éviter les répétitions et les similarités de partie (72! configurations possibles).
+\end{itemize}
+
+% --- Algorithmes ---
+\begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signature de \texttt{naiveShuffle}},
+        label=lst:naiveShuffleSig
+    ]
+public void naiveShuffle(ArrayList<T> t, ISeed s) {
+  int length = t.size();
+  for (int i = 0; i < length; i++) {
+      int j = randomise(length - 1, s.getNext());
+      T tmp = t.get(i);
+      t.set(i, t.get(j));
+      t.set(j, tmp);
+  }
+}
+\end{lstlisting}
+
+\begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signature de \texttt{fisherYatesShuffle}},
+        label=lst:fisherYatesShuffleSig
+    ]
+public void fisherYatesShuffle(ArrayList<T> t, ISeed s) {
+  int length = t.size();
+  for (int i = length - 1; i > 0; i--) {
+      int j = randomise(i, s.getNext());
+      T tmp = t.get(i);
+      t.set(i, t.get(j));
+      t.set(j, tmp);
+  }
+}
+\end{lstlisting}
+
+% --- Explications ---
+\emph{randomise :} fonction qui donne un nombre aléatoire entre 0 et i pour le mélange Fisher-Yates, et entre 0 et n-1 pour le mélange naïf.
+
+Nos deux algorithmes de mélanges ont une complexité en $O(n)$ et utilisent tous deux un tirage aléatoire via la fonction randomise à chaque itération (aléatoire qu'on développera dans la partie sur le Seeding).
+
+Le but d'un algorithme de mélange étant d'avoir une bonne distribution (probabilité de chaque arrangement), un bon algorithme de mélange possède des distributions pour chaque arrangement les plus proches possibles donc le plus faible écart moyen avec la distribution idéale en probabilité.
+
+Distribution idéale : \[ \mathbf{1 / \text{nombre combinaisons}} \]
+
+\paragraph{Résultats de tests.} \label{subsec:tests_resultats}
+
+% --- Résultats des tests ---
+
+De manière assez évidente il existe pour une liste à mélanger de n éléments : n! mélanges possibles.
+
+Nous allons prendre un tableau à mélanger de 3 éléments, il y a 6 combinaisons possibles :
+\[
+[1, 3, 2], [1, 2, 3], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]
+\]
+Ainsi, la distribution idéale est $1/6 \approx 16,67\%$.
+
+Pour 1000 itérations :
+\begin{table}[h]
+\centering
+\begin{tabular}{|c||c|c||c|c|}
+\hline
+\textbf{Tableaux} & \textbf{Naïf} & Ecart avec idéal &\textbf{Fisher-Yates} & Ecart avec idéal\\
+\hline
+[1, 2, 3] & 14{,}8\% & 1,87\% & 17{,}2\% & 0,53\%\\
+\hline
+[1, 3, 2] & 18{,}2\% & 1,53\% & 16{,}7\% & 0,03\%\\
+\hline
+[2, 1, 3] & 18{,}0\% & 1,33\% & 17{,}1\% & 0,43\%\\
+\hline
+[2, 3, 1] & 19{,}1\% & 2,43\% & 16{,}6\% & 0,07\%\\
+\hline
+[3, 1, 2] & 14{,}9\% & 1,77\% & 16{,}3\% & 0,37\%\\
+\hline
+[3, 2, 1] & 15{,}0\% & 1,67\% & 16{,}1\% & 0,57\%\\
+\hline
+\hline
+Bilan & Ecart moyen & 1,77\% & Ecart moyen & 0,33\%\\
+\hline
+\end{tabular}
+\caption{Comparaison des distributions des mélanges}
+\label{tab:comparaison_melanges}
+\end{table}
+
+On constate que la distribution est bien plus uniforme pour le mélange de Fisher-Yates que pour le naïf car il a un bien plus faible écart avec la distribution idéale.
+
+Il est assez facile de calculer la variation pour de petites listes comme pour 3, en revanche pour des listes de taille plus grandes comme pour celle de notre pile de Tuile, qui est de taille de 72 éléments; même si il y a plusieurs fois chaque éléments (qui auraient être vu comme un mélange en terme de valeur), cela reste quand même $O(72!)$ combinaisons possibles.
+
+Comme nous ne voulons pas avoir la même seed pour chaque mélange, et que celui-ci utilise le temps POSIX en millisecondes, nous ne pouvons faire plus d’un test par milliseconde.
+
+En supposant un mélange par milliseconde, le temps nécessaire est approximativement : 
+
+\[ 72! \times 1\,\text{ms} \approx 2{,}6 \times 10^{103}\,\text{ms} \]
+ce qui correspond à un temps de l'ordre de :
+\[ 1\,\text{ms} \times 72! \approx 2 \times 10^{93}\,\text{années.} \]
+
+
+L'univers ayant environ $1{,}38 \times 10^{10}$ ans, ce délai est donc d'environ $10^{83}$ fois plus long que l'âge de l'univers.
+
+\medskip
+\medskip
+\medskip
+
+% --- Explication des statistiques ---
+\paragraph{Explication des statistiques.}
+
+La différence réside dans l'intervalle de tirage :
+\begin{itemize}
+    \item L'algorithme naïf tire $j$ dans $[0, n-1]$ à chaque étape, ce qui fait qu'un même élément peut être échangé plusieurs fois, introduisant un biais dans la distribution.
+    \item Fisher-Yates, en revanche, tire $j$ dans $[0, i]$ avec un intervalle qui se réduit à chaque itération (car $i$ décroît), garantissant que chaque permutation a exactement la même probabilité d'apparaître. Il permet ainsi une meilleure distribution des tuiles.
+\end{itemize}
+
+\subsubsection{Random Seeding} \label{subsubsec:seeding}
+\begin{itemize}
+    \item \textbf{Objectif} : Générer une suite reproductible de nombres pseudo-aléatoires pour le mélange des tuiles, 
+    c'est le fameux "random" de nos algorithmes de mélanges.\\
+    \\Tout part d'une 
+    \textbf{Graine}, qui est obtenue à partir des 10 derniers chiffres de l'heure POSIX (en millisecondes). \\
+    Cette graine va ensuite subir multiple opérations mathématiques, qui seront toujours les mêmes, 
+    afin d'obtenir une nouvelle valeur qui elle même servira de "graine", en subissant les mêmes 
+    opérations, pour obtenir la valeur suivante.
+    Ainsi à graine identique, la suite de nombres produite est identique.\\
+    \\
+    C'est le 
+    \textbf{Générateur pseudo-aléatoire} (PRNG) qui est un algorithme déterministe, qui va se charger de 
+    produire le nombre $n+1$ à partir du nombre $n$ par une suite d'opérations mathématiques.\\
+    Le PRNG que nous utilisons est le Générateur Congruentiel Linéaire (LCG), c'est la formule suivante.\\
+    $X_{n+1} = (a \cdot X_n + c) \mod m$\\
+    C'est un PRNG assez classique qui nous permet de paramétrer ses variables de sorte à obtenir des 
+    résultats (suites de nombres "aléatoires") relativement différents.\\
+    \\
+    Ainsi notre Seeding est un système assez robuste nous permettant d'obtenir de vrais nombres 
+    pseudo-aléatoires tout en permettant la reproductibilité de la suite à partir de la même graine de départ.
+\end{itemize}
+
+\section{Architecture du Projet} \label{sec:architecture}
+
+\subsection{Découpage en Modules} \label{subsec:decoupage_modules}
+
+La figure~\ref{fig:uml_packages} présente le diagramme de packages pseudo-UML du projet, illustrant les dépendances entre les différents modules.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.82\textwidth}{!}{%
+\begin{tikzpicture}[
+    package/.style={rectangle, draw=black, thick, minimum width=2.8cm, minimum height=1.2cm, font=\small\bfseries},
+    iface/.style={rectangle, draw=black, thin, text width=2.8cm, align=center, font=\footnotesize\ttfamily, fill=white, rounded corners=2pt, inner sep=2pt},
+    class/.style={rectangle, draw=gray, thin, text width=2.8cm, align=center, font=\footnotesize\ttfamily, fill=white, inner sep=2pt},
+    dep/.style={->, dashed, thick, >=stealth},
+    use/.style={->, thick, >=stealth},
+]
+
+% Model package
+\node[package, fill=blue!15, minimum width=9cm, minimum height=6cm] (model) at (-7, -5) {};
+\node[font=\small\bfseries] at (-7, -2.3) {model};
+\node[iface, draw=blue!60] at (-8.9, -3.0) {$\langle\langle$I$\rangle\rangle$ IGameEngine};
+\node[iface, draw=blue!60] at (-5.1, -3.0) {$\langle\langle$I$\rangle\rangle$ IBoard};
+\node[iface, draw=blue!60] at (-8.9, -3.8) {$\langle\langle$I$\rangle\rangle$ IPlayer};
+\node[iface, draw=blue!60] at (-5.1, -3.8) {$\langle\langle$I$\rangle\rangle$ ITile};
+\node[class] at (-8.9, -4.6) {GameEngine};
+\node[class] at (-5.1, -4.6) {Board};
+\node[class] at (-8.9, -5.3) {Tile};
+\node[class] at (-5.1, -5.3) {GameState, TurnPhase};
+\node[class, fill=blue!5, text width=3.4cm] at (-8.9, -6.1) {graph/AdjacencyList};
+\node[class, fill=blue!5, text width=3.4cm] at (-5.1, -6.1) {scoring/\linebreak ScoringService};
+\node[class, fill=blue!5] at (-7, -6.9) {util/Shuffle, Seed};
+
+% Controller package
+\node[package, fill=green!15, minimum width=3.5cm, minimum height=3.2cm] (ctrl) at (1, -5) {};
+\node[font=\small\bfseries] at (1, -3.7) {controller};
+\node[class] at (1, -4.5) {InputController};
+\node[class] at (1, -5.2) {CommandRegistry};
+\node[iface, draw=green!60] at (1, -5.9) {$\langle\langle$I$\rangle\rangle$ Command};
+
+% View package
+\node[package, fill=orange!15, minimum width=3.5cm, minimum height=3.2cm] (view) at (1, -9.5) {};
+\node[font=\small\bfseries] at (1, -8.2) {view};
+\node[class] at (1, -9.0) {cli/TerminalView};
+\node[class] at (1, -9.7) {gui/GameWindow};
+\node[class] at (1, -10.4) {CLIGameObserver};
+
+% Net package
+\node[package, fill=red!15, minimum width=3.5cm, minimum height=3cm] (net) at (-7, -10) {};
+\node[font=\small\bfseries] at (-7, -8.8) {net};
+\node[class] at (-7, -9.5) {NetworkService};
+\node[class] at (-7, -10.2) {NetworkServer};
+\node[class] at (-7, -10.9) {protocol/Message};
+
+% AI package
+\node[package, fill=purple!15, minimum width=3.5cm, minimum height=4.5cm] (ai) at (0, 0.5) {};
+\node[font=\small\bfseries] at (0, 2.3) {ai};
+\node[iface, draw=purple!60] at (0, 1.6) {$\langle\langle$I$\rangle\rangle$ AIStrategy};
+\node[class] at (0, 0.9) {RandomStrategy};
+\node[class] at (0, 0.2) {MiniMaxStrategy};
+\node[class] at (0, -0.5) {IterativeMinMax\\Strategy};
+\node[class] at (0, -1.2) {MCTSStrategy};
+
+% Dependencies
+\draw[dep] (ctrl) -- (model);
+\draw[->, dashed, thick, >=stealth] ([xshift=-5pt]ctrl.south) -- ([xshift=-5pt]view.north);
+\draw[->, dashed, thick, >=stealth] ([xshift=5pt]view.north) -- ([xshift=5pt]ctrl.south);
+\draw[dep] (net) -- (model);
+\draw[dep] (ai) -- (model);
+\draw[dep] (ctrl) -- (ai);
+
+% Observer pattern: model notifie view
+\draw[dep] (model.south east) |- node[pos=0.6, below, font=\small\itshape] {notify(Observer)} (view.west);
+
+\end{tikzpicture}
+}%
+\caption{Diagramme de packages pseudo-UML du projet Carcassonne. Les classes préfixées $\langle\langle$I$\rangle\rangle$ sont des interfaces.}
+\label{fig:uml_packages}
+\end{figure}
+
+Le patron \textbf{MVC} (Modèle-Vue-Contrôleur) sépare les responsabilités en trois couches distinctes : le \textbf{Modèle} contient l'état et la logique métier, indépendamment de toute interface ; la \textbf{Vue} affiche l'état du modèle et capte les entrées utilisateur ; le \textbf{Contrôleur} interprète ces entrées et orchestre les appels au modèle. Cette séparation a guidé trois décisions structurantes dans notre projet :
+\begin{itemize}[nosep]
+    \item \textbf{Deux vues sur le même moteur.} La CLI (\texttt{TerminalView} + \texttt{InputController}) et la GUI (\texttt{GameWindow}) partagent exactement le même \texttt{GameEngine} sans qu'aucune ne connaisse l'autre ; ajouter ou remplacer une vue ne modifie pas le modèle.
+    \item \textbf{Tests isolés.} La logique de scoring, la validation des placements et l'IA peuvent être testés unitairement sans instancier de vue, ce qui représente 1~434 tests dans notre suite.
+    \item \textbf{Découplage réseau.} Le module \texttt{net} transmet uniquement des commandes sérialisées (\texttt{Message}/\texttt{MessageType}) au contrôleur distant ; le modèle reçoit les mêmes appels qu'en jeu local, sans modification.
+\end{itemize}
+
+Le projet suit une architecture \textbf{MVC} (Modèle-Vue-Contrôleur) dont les modules communiquent via des interfaces :
+
+\begin{sloppypar}
+\begin{itemize}[nosep]
+    \item \textbf{model} : Contient l'état du jeu et la logique métier. Les classes concrètes (\texttt{GameEngine}, \texttt{Board}, \texttt{Tile}, \texttt{Player}) implémentent les interfaces \texttt{IGameEngine}, \texttt{IBoard}, \texttt{ITile} et \texttt{IPlayer}, ce qui permet de découpler les modules consommateurs de l'implémentation. \texttt{GameEngine} joue le rôle de \textbf{Façade} en unifiant l'accès aux sous-systèmes (pioche, plateau, scoring, meeples, observateurs). Le sous-package \texttt{scoring} expose \texttt{IScoringService}, \texttt{ICompletionChecker} et \texttt{IOwnerChecker} pour le calcul des points. Le sous-package \texttt{graph} fournit \texttt{IAdjacencyList<TileSegment>} pour la topologie du plateau. Le sous-package \texttt{util} contient les algorithmes de mélange (\texttt{IShuffle}) et la gestion des graines (\texttt{ISeed}). La classe \texttt{UndoRedo} stocke des instantanés de l'état du jeu (tuile, scores, meeples) dans deux piles \texttt{Stack<UndoRedo>}, implémentant le pattern \textbf{Memento}. Les enums \texttt{GameState} (INIT, IN\_GAME, GAME\_OVER) et \texttt{TurnPhase} (AWAIT\_DRAW, AWAIT\_PLACE, AWAIT\_MEEPLE) représentent le pattern \textbf{State} pour contrôler la validité des commandes selon le contexte.
+
+    \item \textbf{controller} : Traduit les entrées utilisateur (CLI ou GUI) en appels au modèle via le pattern \textbf{Command}. L'interface \texttt{Command} définit le contrat pour chaque action (\texttt{execute()}, \texttt{isValidInState()}, \texttt{isValidInPhase()}). Le \texttt{CommandRegistry} associe les noms de commandes à leurs implémentations (24 commandes concrètes : \texttt{PlaceCommand}, \texttt{DrawCommand}, \texttt{MeepleCommand}, \texttt{UndoCommand}, \texttt{SaveCommand}, \texttt{LoadCommand}, \texttt{HintCommand}, etc.). L'\texttt{InputController} utilise le \texttt{CommandRegistry} pour résoudre et dispatcher les commandes.
+
+    \item \textbf{view} : L'affichage est séparé en CLI (\texttt{TerminalView}, JLine) et GUI (\texttt{GameWindow}, JavaFX). La vue est notifiée des changements via le pattern \textbf{Observer} : \texttt{GameEventListener} étend \texttt{IObserver} avec des callbacks fins (\texttt{onTilePlaced()}, \texttt{onScoreUpdated()}, \texttt{onGameEnded()}, etc.). La classe abstraite \texttt{GameObserverAdapter} fournit des implémentations vides par défaut (pattern \textbf{Adapter}), permettant à \texttt{CLIGameObserver} et \texttt{TurnController} (GUI) de ne surcharger que les événements qui les concernent.
+
+    \item \textbf{ai} : L'interface \texttt{AIStrategy} (\texttt{findBestMove()}, \texttt{getBestMeepleSegment()}) est implémentée par \texttt{RandomStrategy}, \texttt{MiniMaxStrategy} (avec élagage alpha-beta intégré), \texttt{IterativeMinMaxStrategy} (approfondissement itératif) et \texttt{MCTSStrategy} (Monte Carlo Tree Search) (pattern \textbf{Strategy}). L'évaluation des positions passe par l'interface \texttt{HeuristicEvaluator}, implémentée par \texttt{Heuristic} (équilibrée), \texttt{AggressiveHeuristic} (offensive) et \texttt{DefensiveHeuristic} (défensive). \texttt{AIManager} sert de \textbf{Fabrique} : sa méthode \texttt{createStrategy()} analyse le nom de la stratégie (ex. \texttt{"MiniMax-3-Aggressive"}, \texttt{"mcts-time5-defensive"}) et instancie la combinaison algorithme/profondeur/heuristique appropriée.
+
+    \item \textbf{net} : \texttt{NetworkService} orchestre la découverte UDP et les connexions TCP. Le protocole est défini par \texttt{Message} et \texttt{MessageType} (INVITE, ACCEPT, DECLINE, PING, etc.).
+
+    \item \textbf{config} : \texttt{GameConfig} utilise le pattern \textbf{Builder} (classe interne \texttt{GameConfig.Builder}) pour construire des instances immuables avec chaînage de méthodes (graine, mode GUI/CLI, stratégies IA, mode rivière, etc.). \texttt{I18n} gère l'internationalisation.
+\end{itemize}
+\end{sloppypar}
+
+\subsection{Design Patterns} \label{subsec:design_patterns}
+
+\begin{sloppypar}
+L'architecture du projet s'appuie sur huit design patterns classiques \cite{gamma_1994}, chacun répondant à un besoin concret de découplage, de flexibilité ou de maintenabilité.
+
+Le pattern \textbf{Observer} est utilisé pour la communication entre le moteur de jeu et les interfaces utilisateur. \texttt{GameEngine} implémente \texttt{ISubject} et maintient une liste d'observateurs enregistrés via \texttt{attach()}. L'interface \texttt{GameEventListener} spécialise \texttt{IObserver} avec des callbacks typés : \texttt{onTilePlaced()}, \texttt{onMeeplePlaced()}, \texttt{onScoreUpdated()}, \texttt{onTurnChanged()}, etc. Ce mécanisme découple entièrement le modèle de l'affichage : ni la CLI ni la GUI ne sont référencées par le moteur de jeu. L'\textbf{Adapter} \texttt{GameObserverAdapter} fournit des implémentations vides de tous les callbacks, permettant aux observateurs concrets de ne surcharger que les événements pertinents, ce qui réduit le code boilerplate.
+
+Le pattern \textbf{Command} structure l'ensemble des actions utilisateur. Chaque interaction est encapsulée dans une classe implémentant l'interface \texttt{Command}, pour un total de 24 commandes concrètes (placement de tuile, placement de meeple, undo, redo, sauvegarde, chargement, etc.). Le \texttt{CommandRegistry} les enregistre par nom et l'\texttt{InputController} les dispatche. Chaque commande implémente \texttt{isValidInState()} et \texttt{isValidInPhase()} pour filtrer son exécution selon le contexte de jeu, évitant ainsi les vérifications conditionnelles dispersées dans le contrôleur.
+
+Le pattern \textbf{Strategy} est utilisé à trois niveaux. Pour les algorithmes d'IA, l'interface \texttt{AIStrategy} définit \texttt{findBestMove()} et \texttt{getBestMeepleSegment()}, implémentées par \texttt{RandomStrategy}, \texttt{MiniMaxStrategy}, \texttt{IterativeMinMaxStrategy} et \texttt{MCTSStrategy}. Pour les heuristiques, l'interface \texttt{HeuristicEvaluator} est implémentée par trois profils (Standard, Agressif, Défensif). Enfin, dans \texttt{model/util}, l'interface \texttt{IShuffle} permet d'alterner entre Fisher-Yates et un algorithme naïf pour les tests déterministes.
+
+Le pattern \textbf{Builder} est utilisé pour la configuration de partie \cite{bloch_2018}. \texttt{GameConfig.Builder} construit des configurations immuables par chaînage de méthodes : \texttt{.seed()}, \texttt{.guiMode()}, \texttt{.aiStrategies()}, \texttt{.playerCount()}, \texttt{.extensions()}, etc. L'objet \texttt{GameConfig} résultant est validé à la construction et ne peut plus être modifié, garantissant la cohérence de la configuration pendant toute la durée de la partie.
+
+Le pattern \textbf{Factory} est implémenté par \texttt{AIManager.createStrategy()}, qui parse une chaîne de configuration (ex. \texttt{"MiniMax-3-Aggressive"}, \texttt{"mcts-time5-defensive"}) et instancie dynamiquement la combinaison algorithme/profondeur/heuristique. Ce parsing centralisé permet de configurer l'IA depuis la CLI, la GUI ou un fichier de configuration sans modifier le code client.
+
+Le pattern \textbf{Facade} est incarné par \texttt{GameEngine}, qui offre une interface unifiée aux sous-systèmes : pioche (\texttt{TileDeck}), plateau (\texttt{Board}), graphe de topologie (\texttt{TopologyGraph}), scoring (\texttt{ScoringService}), et observateurs. Le contrôleur et l'IA interagissent exclusivement avec cette façade, sans accéder directement aux sous-systèmes.
+\end{sloppypar}
+
+\subsection{Sauvegarde et Chargement de partie} \label{subsec:sauvegarde}
+
+Le système de sauvegarde permet de capturer l'état complet d'une partie en cours et de la restaurer ultérieurement. 
+
+
+Un fichier de sauvegarde possèdera l'extension .carcassonne et se trouvera forcément à l'intérieur du dossier games\_save/, à la racine du projet, avec la possibilité de créer des sous-dossiers à l'intérieur de celui-ci.
+En cas d'aucun nom saisi (uniquement en CLI), le fichier s'enregistrera dans games\_save/last\_save.carcassonne. 
+
+Une sauvegarde se découpera en 4 parties :
+\begin{itemize}
+    \item un commentaire de partie (optionnel) : écrit ou non par le joueur au moment de la sauvegarde, qui se trouvera en premier dans le fichier (entouré d'accolades) 
+    \item les paramètres du jeu (\texttt{[settings]}) : permettant notamment le mode de jeu de partie, la graine de départ ou encore l'algorithme de mélange de tuile utilisé.
+    \item l'état du jeu (\texttt{[game]}) : contenant notamment les noms des joueurs de la partie ainsi que le nombre de tours joués
+    \item l'historique de coups joués (\texttt{[history]}) : stockant pour chaque tour l'encodage de la tuile, son emplacement ainsi que celui du meeple et de son emplacement (s'il y en a un de posé durant le tour).
+\end{itemize}
+
+Le chargement de partie lit donc un fichier .carcassonne pour créer une partie, reprenant ainsi la partie là où on l'a arrêtée.
+
+Le parseur de sauvegarde de partie est assez robuste pour traiter et ignorer les commentaires de lignes \# et de blocs \{ \}.
+
+\section{Intelligence Artificielle} \label{sec:intelligence_artificielle}
+
+Cette section présente l'IA effectivement implémentée dans le projet, son intégration dans l'application et ses limites actuelles. Carcassonne étant un jeu à information parfaite, la difficulté principale ne vient pas d'une incertitude sur l'état de jeu, mais du facteur de branchement (cf. section~\ref{subsec:complexite}). En pratique, ce contexte impose des recherches bornées en profondeur ou en temps, appuyées sur des fonctions d'évaluation heuristiques.
+
+\subsection{Périmètre et Architecture IA} \label{subsec:ia_perimetre}
+
+Le module \texttt{ai} se base autour de l'interface \texttt{AIStrategy}, qui expose trois opérations :
+\begin{itemize}
+    \item \texttt{findBestMove(...)} : calcule le meilleur \texttt{Move} pour la tuile courante ;
+    \item \texttt{getBestMeepleSegment()} : propose le segment de meeple associé au coup ;
+    \item \texttt{getBestMoveSoFar()} : fournit un résultat partiel en cas de contrainte temporelle.
+\end{itemize}
+
+Le recours au patron \textbf{Stratégie} se justifie pour quatre raisons : (i) les algorithmes sont interchangeables à la configuration sans modifier le contrôleur ; (ii) chaque stratégie peut être sélectionnée dynamiquement selon le profil de l'utilisateur (profondeur, budget temps, heuristique) ; (iii) les stratégies sont testables de façon isolée grâce à l'interface commune ; (iv) l'ajout d'une nouvelle stratégie (ex. RAVE, Negamax) ne requiert que l'implémentation de \texttt{AIStrategy}, sans toucher au reste du code.
+
+La classe \texttt{AIManager} joue un rôle de fabrique et d'orchestrateur : elle associe une stratégie à chaque joueur IA à partir de \texttt{GameConfig} (map \texttt{playerIndex \textrightarrow strategy}). Les variantes sont interprétées dans une chaîne unique (profondeur, budget temps, profil heuristique, type de sélection MCTS), par exemple :
+\texttt{minimax-3-aggressive}, \texttt{iterative-time8-defensive}, \texttt{mcts-time10-ml}.
+
+\subsection{Chaîne de Décision} \label{subsec:ia_pipeline}
+
+Quel que soit l'algorithme choisi, la décision suit le même enchaînement :
+\begin{enumerate}
+    \item génération des placements de tuile valides via \texttt{Board.getPossibleMoves(tile)} ;
+    \item génération des placements de meeple valides via \texttt{MeeplePlacementHelper} (option \textit{sans meeple} incluse) ;
+    \item évaluation/recherche selon la stratégie (déterministe ou statistique) ;
+    \item renvoi d'un couple \texttt{(Move, TileSegment)} appliqué ensuite par le contrôleur.
+\end{enumerate}
+
+Ce contrat commun permet d'interchanger les stratégies sans modifier la logique d'interface (CLI/GUI).
+
+\subsection{Stratégies Implémentées} \label{subsec:ia_strategies}
+
+\subsubsection{Stratégie Aléatoire}
+\texttt{RandomStrategy} sert de stratégie de référence : elle choisit uniformément un placement légal de tuile, puis sélectionne éventuellement un segment de meeple valide. Cette approche ne cherche pas à optimiser le score mais présente deux avantages pratiques : elle offre un comportement rapide et stable en coût, et fournit un point de comparaison minimal pour mesurer le gain réel des stratégies de recherche.
+
+\subsubsection{MiniMax avec alpha-beta intégré}
+\texttt{MiniMax} implémente une recherche à profondeur bornée, avec alternance max/min entre joueur courant et adversaire. L'élagage alpha-beta est intégré dans la récursion : dès que $\beta \leq \alpha$, la branche est coupée \cite{knuth_1975}.
+
+L'implémentation est basée sur simulation réelle du moteur (\texttt{placeTile}, \texttt{placeMeeple}/\texttt{skipMeeple}, \texttt{undo}) ; cela maintient la cohérence de l'état complet (plateau, meeples, score, phase de tour). Le cycle de recherche suit les étapes suivantes :
+\begin{enumerate}
+    \item génération des placements valides pour la tuile considérée ;
+    \item expansion des alternatives de meeple (dont \textit{skip}) ;
+    \item simulation du coup, appel récursif, puis retour arrière par \texttt{undo} ;
+    \item mise à jour des bornes $\alpha$/$\beta$ et élagage des branches dominées.
+\end{enumerate}
+
+Notre implémentation de \texttt{MiniMaxStrategy} ajoute une contrainte de temps stricte et conserve \texttt{bestMoveSoFar} pendant toute l'exploration. Si la recherche est interrompue avant la profondeur cible, un coup déjà évalué peut tout de même être renvoyé.
+
+En termes de complexité, le coût théorique reste exponentiel en profondeur (ordre $O(b^d)$), mais l'élagage réduit fortement le nombre de nœuds effectivement visités dès que les bornes discriminent suffisamment les alternatives.
+
+\subsubsection{Approfondissement itératif}
+\texttt{IterativeMinMax} relance MiniMax de profondeur 1 jusqu'à \texttt{maxDepth} tant que le budget temps n'est pas épuisé. Cette stratégie transforme une recherche potentiellement fragile au timeout en un processus progressif : profondeur 1, puis 2, puis 3, etc.
+
+L'avantage principal est l'interruptibilité contrôlée : à tout instant, la stratégie dispose d'un résultat complet correspondant à la dernière itération terminée. Cela améliore la robustesse en situation interactive (GUI), où le temps de réponse perçu est déterminant.
+
+Dans notre implémentation, \texttt{IterativeMinMaxStrategy} délègue explicitement chaque itération à \texttt{MiniMax} avec la même deadline globale ; les itérations profondes n'écrasent donc pas les garanties déjà obtenues aux profondeurs inférieures.
+
+\subsubsection{Monte Carlo Tree Search (MCTS)}
+\texttt{MCTS} implémente une recherche statistique bornée en temps (5 s par défaut), avec des simulations de profondeur maximale 40. Chaque action candidate maintient deux statistiques : nombre de visites et récompense cumulée.
+
+La logique suit le schéma classique des méthodes Monte Carlo :
+\begin{enumerate}
+    \item \textbf{sélection} d'une action à explorer selon une politique de bandit ;
+    \item \textbf{simulation} d'une trajectoire de jeu (rollout) depuis cette action ;
+    \item \textbf{mise à jour} des statistiques de l'action (visites, récompense totale) ;
+    \item \textbf{itération} jusqu'à expiration du budget temps.
+\end{enumerate}
+
+Contrairement à MiniMax, MCTS n'explore pas exhaustivement un arbre borné par profondeur ; il échantillonne les coups de manière adaptative. Les actions prometteuses sont rejouées plus souvent, tandis que les actions peu convaincantes restent peu visitées. Cette propriété rend l'algorithme particulièrement pertinent lorsque l'espace d'actions est large et hétérogène.
+
+La sélection peut utiliser :
+\begin{itemize}
+    \item \textbf{UCT} (par défaut), avec la forme classique
+    $$
+    UCT(a) = \overline{X_a} + C\sqrt{\frac{\ln N}{n_a}}, \quad C=\sqrt{2}
+    $$
+    où $\overline{X_a}$ est la récompense moyenne de l'action, $n_a$ son nombre de visites et $N$ le nombre total de visites ;
+    \item \textbf{ML} (\texttt{MLSelector}), qui calcule un score probabiliste par régression logistique, puis le combine avec un terme UCT.
+    Le modèle est chargé depuis \texttt{ml\_selector\_model.json} et utilise, pour chaque action, des variables observables pendant la recherche : récompense moyenne, terme d'exploration et prior appris.
+    La probabilité est de la forme
+    $$
+    p(a)=\sigma\big(b + w_1\,\overline{X_a} + w_2\,E_a + w_3\,prior(a)\big)
+    $$
+    où $\overline{X_a}$ est la récompense moyenne, $E_a$ le terme d'exploration et $prior(a)$ un a priori issu des données du modèle.
+    Le score final est ensuite mélangé avec une base UCT :
+    $$
+    Score(a)=\lambda_{ML}\,p(a)+\lambda_{UCT}\,UCT(a), \qquad \lambda_{ML}+\lambda_{UCT}=1
+    $$
+    ce qui permet de conserver un comportement robuste même lorsque les observations sont encore peu nombreuses.
+    En cas d'échec de chargement du modèle, la sélection retombe automatiquement sur un comportement UCT pur.
+\end{itemize}
+
+La récompense issue des simulations est calculée à partir de l'heuristique puis normalisée dans $[0,1]$ par sigmoïde :
+$$
+\sigma(x) = \frac{1}{1+e^{-x}}
+$$
+
+\subsection{Heuristiques et Profils} \label{subsec:ia_heuristiques}
+
+L'évaluation de position repose sur trois profils implémentant \texttt{HeuristicEvaluator}. Tous utilisent la même structure générale :
+$$
+H(s) = w_s\,\Delta score + w_c\,P_{city} + w_r\,P_{road} + w_m\,P_{monastery} + w_p\,\Delta meeples
+$$
+avec, dans le calcul des potentiels de structures, un facteur de propriété (joueur majoritaire, adversaire majoritaire, co-majorité) évalué à partir du graphe topologique et des services de scoring.
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{|l|c|c|c|c|c|}
+    \hline
+    \textbf{Profil} & $w_s$ & $w_c$ & $w_r$ & $w_m$ & $w_p$ \\ \hline
+    Standard & 1.00 & 0.60 & 0.40 & 0.50 & 0.30 \\ \hline
+    Agressif & 1.20 & 0.95 & 0.65 & 0.45 & 0.10 \\ \hline
+    Défensif & 1.35 & 0.45 & 0.30 & 0.65 & 0.55 \\ \hline
+    \end{tabular}
+    \caption{Pondérations des profils heuristiques implémentés.}
+    \label{tab:ia_heuristics_weights}
+\end{table}
+
+Intuitivement, le profil agressif accentue la pression sur les structures à fort gain potentiel, tandis que le profil défensif privilégie les points confirmés et la conservation des meeples.
+
+\section{Spécification Étendue} \label{sec:specification_etendue}
+
+\subsection{F.40 : Implémentation des Invitations et Acceptations} \label{subsec:f40}
+Cette fonctionnalité permet aux joueurs de s'envoyer des invitations pour rejoindre une partie, avec gestion des délais d'expiration et des réponses (refus et acceptation).
+
+\subsubsection{Principe} \label{subsubsec:f40_principe}
+Le mécanisme d'invitation repose sur un échange de commandes texte ASCII entre deux joueurs via le protocole TCP du jeu. Lorsqu'un joueur connecté au serveur souhaite lancer une partie multijoueur, il envoie la commande \texttt{NEW <joueur>} pour inviter un autre joueur identifié par son ID ou son nom. Le serveur crée alors un objet \texttt{Invitation} avec un identifiant unique et place les deux joueurs en statut \texttt{WAIT\_GAME}. Le joueur destinataire reçoit une notification \texttt{INVITATION\_RECEIVED} et peut alors répondre par \texttt{ACCEPT} ou \texttt{DECLINE}. En cas d'acceptation, une \texttt{GameSession} est créée et les deux joueurs reçoivent un message \texttt{GAME\_START} contenant la configuration complète de la partie (graine, deck, algorithme de mélange, etc.). En cas de refus ou d'expiration du délai (300 secondes par défaut), l'invitation est annulée et les deux joueurs sont remis en statut \texttt{IDLE}. Ce système garantit qu'aucune partie ne démarre sans le consentement explicite des deux joueurs.
+
+La logique d'invitation est centralisée dans \texttt{ServerStateManager}, qui gère l'état des joueurs et des invitations de manière thread-safe via un \texttt{ReadWriteLock}. Les invitations sont stockées dans une \texttt{ConcurrentHashMap<String, Invitation>} indexée par identifiant. La classe \texttt{Invitation} modélise le cycle de vie complet d'une invitation avec les statuts \texttt{PENDING}, \texttt{ACCEPTED}, \texttt{DECLINED}, \texttt{CANCELLED} et \texttt{EXPIRED}.
+
+Le diagramme ci-dessous illustre le déroulement du protocole dans les deux scénarios (acceptation et refus/expiration) :
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    actor/.style={rectangle, draw=black, thick, minimum width=2.2cm, minimum height=0.7cm, font=\small\bfseries, fill=gray!10},
+    msg/.style={->, thick, >=stealth, font=\scriptsize},
+    note/.style={font=\scriptsize\itshape, text=gray},
+]
+% Acteurs
+\node[actor] (A) at (0,0) {Joueur A};
+\node[actor] (S) at (5,0) {Serveur};
+\node[actor] (B) at (10,0) {Joueur B};
+% Lignes de vie
+\draw[dashed, gray] (0,-0.35) -- (0,-10.5);
+\draw[dashed, gray] (5,-0.35) -- (5,-10.5);
+\draw[dashed, gray] (10,-0.35) -- (10,-10.5);
+
+% --- Scénario acceptation ---
+\node[note] at (5,-0.9) {\textbf{Scénario 1 : acceptation}};
+\draw[msg] (0,-1.3) -- node[above]{\texttt{NEW <joueur B>}} (5,-1.3);
+\draw[msg] (5,-1.8) -- node[above]{\texttt{INVITATION\_RECEIVED}} (10,-1.8);
+\draw[msg] (5,-2.3) -- node[above]{\texttt{OK INVITATION\_SENT}} (0,-2.3);
+% Statuts
+\node[note] at (-1.5,-2.7) {\textit{WAIT\_GAME}};
+\node[note] at (11.5,-2.7) {\textit{WAIT\_GAME}};
+\draw[msg] (10,-3.1) -- node[above]{\texttt{ACCEPT}} (5,-3.1);
+\draw[msg] (5,-3.6) -- node[above]{\texttt{GAME\_START <config>}} (0,-3.6);
+\draw[msg] (5,-4.1) -- node[above]{\texttt{GAME\_START <config>}} (10,-4.1);
+\node[note] at (-1.5,-4.5) {\textit{IN\_GAME}};
+\node[note] at (11.5,-4.5) {\textit{IN\_GAME}};
+
+% Séparateur
+\draw[dotted, gray, thick] (-1.5,-5.0) -- (11.5,-5.0);
+
+% --- Scénario refus/expiration ---
+\node[note] at (5,-5.4) {\textbf{Scénario 2 : refus ou expiration (300\,s)}};
+\draw[msg] (0,-5.8) -- node[above]{\texttt{NEW <joueur B>}} (5,-5.8);
+\draw[msg] (5,-6.3) -- node[above]{\texttt{INVITATION\_RECEIVED}} (10,-6.3);
+\draw[msg] (5,-6.8) -- node[above]{\texttt{OK INVITATION\_SENT}} (0,-6.8);
+% Statuts
+\node[note] at (-1.5,-7.2) {\textit{WAIT\_GAME}};
+\node[note] at (11.5,-7.2) {\textit{WAIT\_GAME}};
+\draw[msg] (10,-7.6) -- node[above]{\texttt{DECLINE} (ou timeout)} (5,-7.6);
+\draw[msg] (5,-8.1) -- node[above]{\texttt{INVITATION\_DECLINED} ou \texttt{CANCELLED}} (0,-8.1);
+\node[note] at (-1.5,-8.5) {\textit{IDLE}};
+\node[note] at (11.5,-8.5) {\textit{IDLE}};
+\end{tikzpicture}
+\caption{Diagramme de séquence du protocole d'invitation réseau. Les statuts en italique indiquent l'état du joueur dans le \texttt{ServerStateManager}.}
+\label{fig:protocol_invitation}
+\end{figure}
+
+\subsubsection{Prérequis} \label{subsubsec:f40_prequis}
+\begin{itemize}
+    \item \textbf{F.38 (UDP)} : Découverte des serveurs pour identifier les joueurs disponibles via \texttt{NetworkDiscovery}.
+    \item \textbf{F.39 (TCP)} : Connexions stables via \texttt{ClientHandler} pour échanger les commandes d'invitation.
+\end{itemize}
+
+\subsubsection{Sous-Besoins et Actions} \label{subsubsec:f40_sous_besoins}
+
+\paragraph{F.40.1 : Envoi d'une invitation} \label{par:f40_1}
+\begin{itemize}
+    \item \textbf{Classe} : \texttt{ServerStateManager}
+    \item \textbf{Signature} :
+          \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signature de la méthode \texttt{sendInvitation}},
+        label=lst:sendInvitationSig
+    ]
+public Invitation sendInvitation(String fromPlayerId, String toPlayerId);
+    \end{lstlisting}
+
+    \item \textbf{Entrées} :
+          \begin{itemize}
+              \item \texttt{fromPlayerId} : ID du joueur expéditeur (ex: \texttt{"1"}).
+              \item \texttt{toPlayerId} : ID du joueur destinataire (ex: \texttt{"2"}).
+          \end{itemize}
+
+    \item \textbf{Sortie} :
+          \begin{itemize}
+              \item Retourne un objet \texttt{Invitation} contenant l'identifiant unique, les IDs des deux joueurs et le timestamp de création.
+          \end{itemize}
+
+    \item \textbf{Validations} :
+          \begin{itemize}
+              \item Les deux joueurs doivent exister dans le \texttt{ServerStateManager}.
+              \item L'expéditeur doit être en statut \texttt{IDLE}.
+              \item Le destinataire ne doit pas être \texttt{AWAY}, \texttt{IN\_GAME} ou \texttt{WAIT\_GAME}.
+              \item Un joueur ne peut pas s'inviter lui-même.
+          \end{itemize}
+
+    \item \textbf{Effets} :
+          \begin{itemize}
+              \item Les deux joueurs passent en statut \texttt{WAIT\_GAME}.
+              \item Le destinataire reçoit une notification \texttt{INVITATION\_RECEIVED FROM=<nom> FROM\_ID=<id> EXPIRES=300s}.
+              \item Toute invitation précédente de l'expéditeur est annulée automatiquement.
+          \end{itemize}
+
+    \item \textbf{Protocole client} : La commande \texttt{NEW <joueur>} dans \texttt{ClientHandler} résout le joueur cible par ID ou nom, puis appelle \texttt{sendInvitation()}. Le client reçoit \texttt{OK INVITATION\_SENT} en cas de succès ou \texttt{ERR <message>} en cas d'échec.
+\end{itemize}
+
+\paragraph{F.40.2 : Acceptation d'une invitation} \label{par:f40_2}
+\begin{itemize}
+    \item \textbf{Classe} : \texttt{ServerStateManager}
+    \item \textbf{Signature} :
+          \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signature de la méthode \texttt{acceptInvitation}},
+        label=lst:acceptInvitationSig
+    ]
+public Invitation acceptInvitation(String playerId);
+    \end{lstlisting}
+
+    \item \textbf{Entrée} :
+          \begin{itemize}
+              \item \texttt{playerId} : ID du joueur invité qui accepte.
+          \end{itemize}
+
+    \item \textbf{Sortie} :
+          \begin{itemize}
+              \item Retourne l'objet \texttt{Invitation} acceptée.
+          \end{itemize}
+
+    \item \textbf{Effets} :
+          \begin{itemize}
+              \item L'invitation passe en statut \texttt{ACCEPTED}.
+              \item Les deux joueurs sont remis en statut \texttt{IDLE} temporairement.
+              \item \texttt{ClientHandler} appelle ensuite \texttt{createGame()} avec les IDs des deux joueurs, ce qui les passe en \texttt{IN\_GAME} et leur envoie \texttt{GAME\_START}.
+              \item L'expéditeur reçoit \texttt{INVITATION\_ACCEPTED STARTING\_GAME}.
+          \end{itemize}
+
+    \item \textbf{Protocole client} : La commande \texttt{ACCEPT} dans \texttt{ClientHandler}. Le client reçoit \texttt{OK ACCEPTED}.
+\end{itemize}
+
+\paragraph{F.40.2b : Refus d'une invitation} \label{par:f40_2b}
+\begin{itemize}
+    \item \textbf{Classe} : \texttt{ServerStateManager}
+    \item \textbf{Signature} :
+          \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signature de la méthode \texttt{declineInvitation}},
+        label=lst:declineInvitationSig
+    ]
+public void declineInvitation(String playerId);
+    \end{lstlisting}
+
+    \item \textbf{Entrée} :
+          \begin{itemize}
+              \item \texttt{playerId} : ID du joueur invité qui refuse.
+          \end{itemize}
+
+    \item \textbf{Effets} :
+          \begin{itemize}
+              \item L'invitation passe en statut \texttt{DECLINED}.
+              \item Les deux joueurs sont remis en statut \texttt{IDLE}.
+              \item L'expéditeur reçoit \texttt{INVITATION\_DECLINED BY=<nom>}.
+          \end{itemize}
+
+    \item \textbf{Protocole client} : La commande \texttt{DECLINE} dans \texttt{ClientHandler}. Le client reçoit \texttt{OK DECLINED}.
+\end{itemize}
+
+\paragraph{F.40.3 : Gestion des timeouts} \label{par:f40_3}
+\begin{itemize}
+    \item \textbf{Classe} : \texttt{Invitation} (détection) + \texttt{ServerStateManager} (expiration) + \texttt{NetworkServer} (planification)
+
+    \item \textbf{Mécanisme} :
+          \begin{itemize}
+              \item La classe \texttt{Invitation} stocke le timestamp de création et définit un timeout de 5 minutes (\texttt{TIMEOUT\_MS = 300\,000 ms}).
+              \item La méthode \texttt{isExpired()} compare le temps écoulé au timeout.
+              \item \texttt{NetworkServer} lance un \texttt{ScheduledExecutorService} qui appelle \texttt{expireTimedOutInvitations()} toutes les 10 secondes.
+              \item \texttt{ServerStateManager.expireTimedOutInvitations()} parcourt les invitations \texttt{PENDING} et expire celles dont le délai est dépassé.
+          \end{itemize}
+
+    \item \textbf{Effets} :
+          \begin{itemize}
+              \item L'invitation passe en statut \texttt{EXPIRED}.
+              \item Les deux joueurs sont remis en statut \texttt{IDLE}.
+              \item Les deux joueurs reçoivent \texttt{INVITATION\_EXPIRED}.
+          \end{itemize}
+\end{itemize}
+
+\paragraph{F.40.4 : Annulation d'une invitation} \label{par:f40_4}
+\begin{itemize}
+    \item \textbf{Classe} : \texttt{ServerStateManager}
+    \item \textbf{Signature} :
+          \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signature de la méthode \texttt{cancelInvitation}},
+        label=lst:cancelInvitationSig
+    ]
+public void cancelInvitation(String playerId);
+    \end{lstlisting}
+
+    \item \textbf{Entrée} :
+          \begin{itemize}
+              \item \texttt{playerId} : ID de l'expéditeur qui annule son invitation.
+          \end{itemize}
+
+    \item \textbf{Validations} :
+          \begin{itemize}
+              \item Seul l'expéditeur (\texttt{fromPlayerId}) peut annuler ; l'invité doit utiliser \texttt{DECLINE}.
+              \item Une invitation \texttt{PENDING} doit exister.
+          \end{itemize}
+
+    \item \textbf{Effets} :
+          \begin{itemize}
+              \item L'invitation passe en statut \texttt{CANCELLED}.
+              \item Les deux joueurs sont remis en statut \texttt{IDLE}.
+              \item Le destinataire reçoit \texttt{INVITATION\_CANCELLED BY=<nom>}.
+          \end{itemize}
+
+    \item \textbf{Protocole client} : La commande \texttt{CANCEL} dans \texttt{ClientHandler}. Le client reçoit \texttt{OK CANCELLED}.
+\end{itemize}
+
+\subsubsection{Intégration dans l'Architecture du Projet} \label{subsubsec:f40_integration}
+Les fonctions de gestion des invitations s'intègrent dans l'architecture globale comme suit :
+
+\begin{itemize}
+    \item \textbf{Module \texttt{net/server/}} :
+          \begin{itemize}
+              \item \texttt{Invitation.java} :
+                    \begin{itemize}
+                        \item \textbf{Rôle} : Modélise une invitation avec son cycle de vie (\texttt{PENDING}, \texttt{ACCEPTED}, \texttt{DECLINED}, \texttt{CANCELLED}, \texttt{EXPIRED}).
+                        \item Stocke l'identifiant, les IDs des deux joueurs, le timestamp de création et le statut.
+                        \item Fournit \texttt{isExpired()} et \texttt{getRemainingMs()} pour la gestion des timeouts.
+                    \end{itemize}
+
+              \item \texttt{ServerStateManager.java} :
+                    \begin{itemize}
+                        \item \textbf{Rôle} : Centralise la logique des invitations (création, acceptation, refus, annulation, expiration).
+                        \item Stocke les invitations dans \texttt{Map<String, Invitation> invitationsById}.
+                        \item Gère les transitions de statut des joueurs (\texttt{PlayerStatus}) et la synchronisation thread-safe via \texttt{ReadWriteLock}.
+                        \item Notifie les joueurs via un callback \texttt{BiConsumer<String, String> playerNotifier} configuré par \texttt{NetworkServer}.
+                    \end{itemize}
+
+              \item \texttt{ClientHandler.java} :
+                    \begin{itemize}
+                        \item \textbf{Rôle} : Interprète les commandes texte ASCII des clients et les route vers \texttt{ServerStateManager}.
+                        \item Commandes gérées : \texttt{NEW <joueur>}, \texttt{ACCEPT}, \texttt{DECLINE}, \texttt{CANCEL}.
+                        \item Après un \texttt{ACCEPT}, appelle \texttt{createGame()} pour créer la \texttt{GameSession}.
+                    \end{itemize}
+
+              \item \texttt{NetworkServer.java} :
+                    \begin{itemize}
+                        \item \textbf{Rôle} : Lance le timer périodique d'expiration des invitations.
+                        \item Configure le \texttt{playerNotifier} pour que \texttt{ServerStateManager} puisse envoyer des messages aux clients.
+                        \item Utilise un \texttt{ScheduledExecutorService} (thread \texttt{invitation-timer}) qui appelle \texttt{expireTimedOutInvitations()} toutes les 10 secondes.
+                    \end{itemize}
+          \end{itemize}
+
+    \item \textbf{Module \texttt{net/server/}} (classes support) :
+          \begin{itemize}
+              \item \texttt{PlayerSession.java} : Stocke le \texttt{pendingInvitationId} et le \texttt{PlayerStatus} de chaque joueur connecté.
+              \item \texttt{PlayerStatus.java} : Enum avec les statuts \texttt{IDLE}, \texttt{AWAY}, \texttt{WAIT\_GAME}, \texttt{IN\_GAME}.
+              \item \texttt{GameSession.java} : Créée après acceptation avec la liste des joueurs et la configuration serveur (\texttt{GameConfig}).
+          \end{itemize}
+\end{itemize}
+
+\subsubsection{Validation du Besoin} \label{subsubsec:f40_validation}
+Pour valider que la fonctionnalité F.40 est correctement implémentée, nous utilisons une combinaison de tests unitaires, d'intégration et de scénarios utilisateur.
+
+\begin{itemize}
+    \item \textbf{Tests} :
+          \begin{itemize}
+              \item \textbf{Scénario 1} : 2 clients + 1 serveur.
+                    \begin{itemize}
+                        \item Client A envoie \texttt{NEW B} pour inviter Client B.
+                        \item Client B reçoit \texttt{INVITATION\_RECEIVED} et envoie \texttt{ACCEPT}.
+                        \item Vérifier que la \texttt{GameSession} est créée côté serveur.
+                        \item Vérifier que les deux clients reçoivent \texttt{GAME\_START}.
+                    \end{itemize}
+
+              \item \textbf{Scénario 2} : Timeout.
+                    \begin{itemize}
+                        \item Client A envoie \texttt{NEW B} pour inviter Client B.
+                        \item Client B ne répond pas.
+                        \item Après 300 secondes, vérifier que les deux clients reçoivent \texttt{INVITATION\_EXPIRED} et repassent en \texttt{IDLE}.
+                    \end{itemize}
+
+              \item \textbf{Scénario 3} : Annulation.
+                    \begin{itemize}
+                        \item Client A envoie \texttt{NEW B} pour inviter Client B.
+                        \item Client A envoie \texttt{CANCEL} avant que Client B ne réponde.
+                        \item Vérifier que Client B reçoit \texttt{INVITATION\_CANCELLED} et que les deux joueurs repassent en \texttt{IDLE}.
+                    \end{itemize}
+
+              \item \textbf{Scénario 4} : Refus.
+                    \begin{itemize}
+                        \item Client A envoie \texttt{NEW B} pour inviter Client B.
+                        \item Client B envoie \texttt{DECLINE}.
+                        \item Vérifier que Client A reçoit \texttt{INVITATION\_DECLINED} et que les deux joueurs repassent en \texttt{IDLE}.
+                    \end{itemize}
+          \end{itemize}
+\end{itemize}
+
+\subsection{F.11 : Gestion des règles} \label{subsec:f11}
+
+La gestion des règles est le cœur de notre implémentation de Carcassonne : elle englobe le système de calcul des scores, ainsi que la vérification de la validité des placements de tuiles et de meeples.
+Le calcul des scores permet de déterminer le vainqueur en attribuant des points pour les structures construites sur le plateau. Cette fonctionnalité couvre le calcul des points en cours de partie (structures complétées) et en fin de partie (structures incomplètes), la détection de complétion des structures, ainsi que la détermination du propriétaire majoritaire.
+
+\subsubsection{Principe}
+\texttt{Système de validation:}
+
+Le système de validation de placement de tuiles et de meeples repose sur le module graph de topologie du plateau. 
+Lorsqu'un joueur tente de placer une tuile, le plateau (\texttt{Board}) vérifie que les segments de la tuile correspondent aux segments des tuiles adjacentes déjà posées. Par exemple, un segment de type \texttt{CITY} doit être adjacent à un segment de type \texttt{CITY} sur la tuile voisine, de même pour les autres segments. Pour les meeples, le moteur vérifie que le segment ciblé est libre (pas déjà occupé par un meeple).
+
+\texttt{Système de scoring:}
+
+Le système de scoring repose sur trois composants indépendants, chacun exposé via une interface pour faciliter les tests et le découplage :
+
+\texttt{IScoringService} calcule les points d'une structure donnée selon son type. \texttt{ICompletionChecker} détermine si une structure est complète en vérifiant que chacun de ses bords possède un voisin sur le plateau. \texttt{IOwnerChecker} identifie le ou les propriétaires majoritaires d'une structure en comptant les meeples de chaque joueur sur les segments de la composante connexe.
+
+Lorsqu'un joueur pose une tuile, le moteur de jeu (\texttt{GameEngine}) appelle \texttt{calculateTilePoints()} qui parcourt les segments de la tuile nouvellement placée. Pour chaque segment, il vérifie si la structure associée est complète. Si c'est le cas, les points sont calculés et distribués aux propriétaires majoritaires, puis les meeples sont restitués. Le même mécanisme s'applique aux monastères adjacents : si un monastère voisin est désormais entouré de 8 tuiles, il est immédiatement évalué.
+
+En fin de partie, \texttt{endGame()} parcourt tous les meeples encore posés et calcule les points des structures incomplètes (scoring réduit pour les villes, scoring normal pour les routes et monastères, scoring des champs).
+
+\subsubsection{Prérequis}
+\begin{itemize}
+    \item \textbf{F.26 Module graph} : Le scoring et la validation de placement reposent sur la topologie du plateau représentée par un graphe. Les segments sont des nœuds et les structures sont des composantes connexes. Le module graph doit fournir des méthodes pour parcourir ces composantes, identifier les segments associés à une structure, et vérifier les connexions entre les tuiles.
+    \item \textbf{F.27 Algorithmes de manipulation des graphes} : Le scoring nécessite des algorithmes de parcours en profondeur (DFS) ou en largeur (BFS) pour explorer les structures à partir d'un segment donné. La détection de complétion utilise également ces algorithmes pour vérifier que tous les bords extérieurs sont couverts.
+\end{itemize}
+
+\subsubsection{Sous-Besoins et Actions}
+
+\paragraph{F.11.0 : Validation d'un placement de tuile}
+
+Lorsqu'un joueur tente de placer une tuile, le plateau vérifie que les côtés de la tuile correspondent aux côtés des tuiles adjacentes déjà posées. 
+Pour ce faire la méthode \texttt{isValidTile()} du \texttt{Board} parcourt les 4 côtés de la tuile à placer. Pour chaque côté, elle calcule la position voisine correspondante et vérifie si une tuile y est déjà posée. 
+Si c'est le cas, elle compare les types des côtés adjacents. Si tous les côtés sont compatibles, le placement est valide.\\
+Il y a une spécificité pour les tuiles rivière : elles doivent être placées de manière à ce que les segments de type \texttt{STREAM} soient connectés entre eux, formant ainsi une rivière continue.
+
+\paragraph{F.11.2 : Validation d'un placement de meeple}
+
+Quand un joueur tente de placer un meeple sur un segment, le moteur vérifie que ce segment n'est pas déjà occupé par un autre meeple.
+Pour ce faire, la méthode \texttt{isValidMeeple()} du \texttt{Board} récupère le segment ciblé par le placement de meeple, puis utilise le graphe de topologie pour parcourir tous les segments connectés à celui-ci, qui forme une structure unique. 
+Il y a 3 raisons pour lesquelles un placement de meeple peut être invalide : un des segments de la structure est déjà occupé par un meeple (que l'on check via \texttt{isZoneOccupied} qui parcourt la composante connexe), le joueur ne possède plus de meeple, le segment est de type \texttt{STREAM}.
+
+    \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signature de la méthode \texttt{isZoneOccupied}},
+        label=lst:isZoneOccupiedSig
+    ]
+    public boolean isZoneOccupied(TileSegment segment) {
+      Set<TileSegment> zone = graph.getConnectedComponents(segment);
+      for (TileSegment node : zone) {
+        if (this.getOccupant(node) != null) {
+          return true;
+        }
+      }
+      return false;
+    }
+\end{lstlisting}
+
+\begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signature de la méthode \texttt{isValidMeeple}},
+        label=lst:isValidMeepleSig
+    ]
+    public boolean isValidMeeple(TileSegment segment, IPlayer player) {
+      ITile tile = tiles.get(tilePositionsById.get(segment.tileId()));
+      return !isZoneOccupied(segment)
+          && player.hasMeeples()
+          && tile.getSide(segment.side()) != SideType.STREAM; // Cannot place on stream segments
+    }
+\end{lstlisting}
+\paragraph{F.11.3 : Calcul des points par type de structure}
+
+Le calcul des points dépend du type de structure et de son état de complétion. Les règles implémentées dans \texttt{ScoringService} sont les suivantes.
+
+Pour les \textbf{villes}, le service parcourt la composante connexe du segment via le graphe de topologie, collecte les identifiants de tuiles uniques et compte les blasons. Une ville complète rapporte $2 \times \text{tuiles} + 2 \times \text{blasons}$. Une ville incomplète (fin de partie) rapporte $1 \times \text{tuiles} + 1 \times \text{blasons}$.
+
+Pour les \textbf{routes}, le calcul est plus simple : chaque tuile traversée par la route vaut 1 point, que la route soit complète ou non. Le service collecte les identifiants uniques de tuiles dans la composante connexe.
+
+Pour les \textbf{monastères}, le score vaut 1 (la tuile du monastère elle-même) plus le nombre de tuiles adjacentes parmi les 8 positions environnantes. Un monastère complet vaut donc 9 points.
+
+Pour les \textbf{champs}, le calcul n'intervient qu'en fin de partie. Le service parcourt les segments de champ connectés, identifie les villes adjacentes (en cherchant les côtés de type CITY sur les tuiles voisines), vérifie leur complétion via \texttt{CompletionChecker}, et attribue 3 points par ville complète unique adjacente.
+
+    \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signatures principales de \texttt{IScoringService}},
+        label=lst:scoringServiceSig
+    ]
+int calculateCityPoints(TileSegment citySegment);
+int calculateIncompleteCityPoints(TileSegment citySegment);
+int calculateRoadPoints(TileSegment roadSegment);
+int calculateMonasteryPoints(TileSegment monasterySegment);
+int calculateFieldPoints(TileSegment fieldSegment);
+int calculateFeaturePoints(TileSegment segment,
+    boolean isComplete, FeatureType featureType);
+    \end{lstlisting}
+
+\paragraph{F.11.4 : Détection de complétion}
+
+La complétion d'une structure est vérifiée par \texttt{CompletionChecker}. Le principe est le même pour les villes et les routes : pour chaque segment de la structure situé sur un bord de tuile, on vérifie qu'il existe une tuile voisine dans la direction correspondante. Si tous les bords extérieurs de la structure sont couverts, elle est complète.
+
+\begin{sloppypar}
+Pour les villes, chaque segment dont le côté est de type \texttt{CITY} doit avoir un voisin à la position \texttt{pos.getNeighbor(side)}. Pour les routes, la logique est identique avec \texttt{ROAD}. Pour les monastères, la complétion exige que les 8 positions adjacentes (y compris les diagonales) soient occupées.
+\end{sloppypar}
+
+    \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signatures de \texttt{ICompletionChecker}},
+        label=lst:completionCheckerSig
+    ]
+boolean isCityComplete(Set<TileSegment> citySegments);
+boolean isRoadComplete(Set<TileSegment> roadSegments);
+boolean isMonasteryComplete(TileSegment monasterySegment);
+boolean isFeatureComplete(Set<TileSegment> segments,
+    FeatureType featureType);
+    \end{lstlisting}
+
+\paragraph{F.11.5 : Détermination du propriétaire majoritaire}
+
+Lorsqu'une structure est complétée, les points doivent être attribués au(x) joueur(s) qui la contrôle(nt). Puisqu'il est interdit de poser un meeple sur une structure déjà occupée, plusieurs joueurs ne peuvent se retrouver dans la même structure que par le biais de fusions (deux structures s'unissent lors du placement d'une tuile). Dans ce cas, le joueur ayant le plus de meeples dans la structure reçoit les points. En cas d'égalité, tous les joueurs à égalité marquent les points.
+
+\texttt{OwnerChecker} implémente cette logique en deux étapes. D'abord, \texttt{getMeeplesSegments()} filtre les segments de la structure pour ne garder que ceux occupés par un meeple. Ensuite, \texttt{getMajorityOwners()} compte les meeples par joueur et retourne la liste des joueurs ayant le maximum.
+
+    \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signatures de \texttt{IOwnerChecker}},
+        label=lst:ownerCheckerSig
+    ]
+List<IPlayer> getMajorityOwners(
+    Set<TileSegment> meeplesSegments);
+Set<TileSegment> getMeeplesSegments(
+    Set<TileSegment> structureSegments);
+    \end{lstlisting}
+
+\paragraph{F.11.6 : Déclenchement du scoring en cours de partie}
+
+Le moteur de jeu orchestre le scoring après chaque placement de tuile via la méthode \texttt{calculateTilePoints()}. Cette méthode récupère les segments de la tuile nouvellement posée, identifie les structures complétées, calcule les points, les distribue, et restitue les meeples. Elle vérifie également si un monastère adjacent vient d'être complété (car la tuile posée peut être la dernière des 8 voisines d'un monastère existant).
+
+    \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Test unitaire : scoring d'une ville complète},
+        label=lst:testCityScoring
+    ]
+@Test
+public void testCityScoringComplete() {
+    // Arrange: place tiles forming a 2-tile city
+    ScoringService scoring = new ScoringService(board);
+    TileSegment citySegment = new TileSegment(1, 0, 1);
+    board.getGraph().addNode(citySegment);
+    // ... connect segments ...
+
+    // Act
+    int points = scoring.calculateCityPoints(citySegment);
+
+    // Assert: 2 tiles * 2 points = 4
+    assertEquals(4, points);
+}
+    \end{lstlisting}
+
+    \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Test unitaire : propriétaire majoritaire},
+        label=lst:testMajorityOwner
+    ]
+@Test
+public void testMajorityOwner() {
+    // Arrange: player1 has 2 meeples, player2 has 1
+    Map<TileSegment, IPlayer> meeples = new HashMap<>();
+    meeples.put(seg1, player1);
+    meeples.put(seg2, player1);
+    meeples.put(seg3, player2);
+    OwnerChecker checker = new OwnerChecker(meeples);
+
+    // Act
+    List<IPlayer> owners =
+        checker.getMajorityOwners(meeples.keySet());
+
+    // Assert: only player1 (majority)
+    assertEquals(1, owners.size());
+    assertEquals(player1, owners.get(0));
+}
+    \end{lstlisting}
+
+\subsubsection{Synthèse du Scoring}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{|l|c|c|}
+    \hline
+    \textbf{Structure} & \textbf{Complète} & \textbf{Incomplète (fin de partie)} \\ \hline
+    Ville              & $2 \times \text{tuiles} + 2 \times \text{blasons}$ & $1 \times \text{tuiles} + 1 \times \text{blasons}$ \\ \hline
+    Route              & $1 \times \text{tuiles}$ & $1 \times \text{tuiles}$ \\ \hline
+    Monastère          & $1 + \text{voisins}$ (max 9) & $1 + \text{voisins}$ (max 9) \\ \hline
+    Champ              & --- & $3 \times \text{villes complètes adj.}$ \\ \hline
+    \end{tabular}
+    \caption{Récapitulatif des formules de scoring par type de structure.}
+    \label{tab:scoring_formulas}
+\end{table}
+
+\subsubsection{Intégration dans l'Architecture du Projet}
+La gestion des règles s'intègre à l'architecture globale principalement via les modules suivants :
+
+\begin{itemize}
+    \item \textbf{\texttt{model/}} : 
+      \begin{itemize}
+        \item \texttt{Board.java} : implémente \texttt{IBoard} et intègre le graphe de topologie. C'est le point central pour la validation des placements et la collecte des segments d'une structure.
+        \item \texttt{GameEngine.java} : utilise les services de scoring et de validation pour orchestrer le déroulement de la partie, notamment après chaque placement de tuile.
+      \end{itemize}
+    \item \textbf{\texttt{model/scoring/}} :
+      \begin{itemize}
+        \item \texttt{ScoringService.java} : implémente \texttt{IScoringService} et contient la logique de calcul des points pour chaque type de structure.
+        \item \texttt{CompletionChecker.java} : implémente \texttt{ICompletionChecker} et contient la logique de détection de complétion des structures.
+        \item \texttt{OwnerChecker.java} : implémente \texttt{IOwnerChecker} et contient la logique de détermination du propriétaire majoritaire.
+      \end{itemize}
+\end{itemize}
+
+L'architecture adopte un découplage fort grâce à des interfaces. Par exemple, \texttt{GameEngine} dépend de \texttt{IBoard}, \texttt{IScoringService} et \texttt{ICompletionChecker} plutôt que d'implémentations concrètes, ce qui facilite les tests unitaires et la substitution de modules.
+\subsubsection{Validation du Besoin}
+
+Le système de scoring a été validé par cinq classes de tests unitaires couvrant les différents cas de figure.
+
+Les tests de \texttt{ScoringService} vérifient le calcul correct des points pour chaque type de structure. Par exemple, une ville de 3 tuiles avec 1 blason doit rapporter $3 \times 2 + 1 \times 2 = 8$ points en cours de partie, et $3 + 1 = 4$ points en fin de partie. Une route traversant 5 tuiles doit toujours rapporter 5 points. Un monastère entièrement entouré doit rapporter exactement 9 points, tandis qu'un monastère avec seulement 3 voisins doit rapporter 4 points.
+
+Les tests de \texttt{CompletionChecker} couvrent les cas limites de la détection de complétion. Une ville dont un seul bord extérieur n'a pas de voisin n'est pas complète, même si les autres 10 segments sont tous couverts. La complétion d'un monastère nécessite exactement 8 tuiles adjacentes, y compris les diagonales.
+
+Les tests de \texttt{OwnerChecker} valident la détermination du propriétaire majoritaire. En cas d'égalité (2 meeples pour le joueur A, 2 pour le joueur B), les deux joueurs doivent recevoir les points. Si aucun meeple n'est présent sur la structure, la liste des propriétaires doit être vide.
+
+Les tests intégrés vérifient le déclenchement automatique du scoring. Après le placement d'une tuile qui complète une ville, les points doivent être ajoutés au score du joueur propriétaire, le meeple doit être restitué, et les observateurs doivent recevoir un callback \texttt{onScoreUpdated()}. Le scoring de fin de partie doit évaluer toutes les structures incomplètes restantes, y compris les champs.
+
+
+\section{Revue Critique du Projet} \label{sec:revue_critique}
+
+\subsection{Bilan des Réalisations}
+
+Dans l'ensemble, le projet est plutôt complet. Le jeu est jouable de bout en bout, que ce soit en CLI ou en GUI, et on a pu implémenter les règles de base ainsi que l'extension \textit{The River}.
+
+Côté \textbf{moteur de jeu}, on gère le placement des tuiles avec la vérification des contraintes d'adjacence, le placement des meeples en vérifiant qu'on ne pose pas sur une zone déjà occupée, le calcul des scores en cours et en fin de partie, et la gestion des tours via une machine à états (\texttt{GameState}/\texttt{TurnPhase}). On supporte de 2 à 6 joueurs. Pour \textit{The River}, on a ajouté les 12 tuiles spécifiques avec les contraintes qui vont avec (la rivière doit rester continue, pas de demi-tour).
+
+Pour l'\textbf{interface}, on a deux modes. La CLI utilise JLine pour la complétion automatique et propose 25 commandes. La GUI en JavaFX affiche le plateau avec un zoom/pan, des raccourcis clavier configurables et une prévisualisation quand on survole une case. Les deux sont branchées sur le moteur via le pattern Observer, donc elles se mettent à jour automatiquement.
+
+L'\textbf{IA} a été un gros morceau du projet. On a quatre stratégies : aléatoire, Minimax avec élagage alpha-beta, approfondissement itératif et MCTS, avec une variante MCTS ML pour améliorer la sélection des coups. On a aussi trois profils heuristiques (équilibré, agressif, défensif) pour modifier le comportement de l'IA. On a rajouté un système de hint pour que les joueurs humains puissent demander un conseil de coup.
+
+Le \textbf{réseau} fonctionne en TCP pour les parties multijoueur, avec une découverte de serveurs par broadcast UDP, un système d'invitations avec timeout, et un lobby pour gérer les parties.
+
+On a aussi eu le temps d'ajouter quelques fonctionnalités en plus : le mode Blitz (temps limité par joueur), l'undo/redo, la sauvegarde/chargement de parties, et l'internationalisation en français et en anglais.
+
+\subsection{Tests et Couverture}
+
+Le projet compte \textbf{1781 tests unitaires} répartis sur environ 90 classes de test, couvrant tous les packages. La suite de tests passe intégralement (\texttt{BUILD SUCCESS}), avec un seuil de couverture JaCoCo imposé à la compilation.
+
+Le package \texttt{model} concentre la majorité des tests (25+ classes) car il contient la logique métier critique : validation des placements, calcul des scores, gestion du graphe de topologie, et machine à états. Le package \texttt{controller/command} totalise 30+ classes de tests pour vérifier le comportement de chacune des 24 commandes, incluant les cas limites (commande exécutée dans un état invalide, arguments manquants). Les tests d'IA (15+ classes) vérifient que chaque stratégie retourne des coups valides et que les heuristiques produisent des évaluations cohérentes. Les tests réseau (10+ classes) utilisent des connexions locales pour valider le protocole d'invitations, la découverte de serveurs, et la sérialisation des messages.
+
+Les tests couvrent les cas nominaux, les cas limites (plateau vide, tuile sans placement possible, meeples épuisés, égalité de meeples dans une structure), et les scénarios d'erreur (commandes invalides, connexions réseau interrompues, timeout d'invitation).
+
+\subsection{Organisation du Développement}
+
+Le projet a été développé en équipe de cinq personnes sur un dépôt Git partagé, avec des branches par fonctionnalité et des revues de code avant chaque fusion dans la branche principale. Le build est géré par Maven avec vérification automatique du style de code (Checkstyle) et du seuil de couverture (JaCoCo) à chaque compilation. Cette intégration continue a permis de détecter rapidement les régressions et de maintenir une base de code propre tout au long du projet.
+
+Le développement a suivi un ordre logique : d'abord le modèle de données (tuiles, plateau, graphe), puis la logique de jeu (placement, scoring, tours), ensuite les interfaces utilisateur (CLI puis GUI), et enfin les fonctionnalités avancées (IA, réseau, extensions). Cette approche incrémentale a permis de valider chaque couche avant de construire la suivante.
+
+\subsection{Défis Techniques et Solutions Apportées}
+
+Plusieurs parties du projet ont présenté des difficultés significatives qui ont nécessité des solutions spécifiques.
+
+\paragraph{Graphe de topologie et calcul des scores.}
+La conception du graphe de topologie a été la partie la plus délicate du modèle. La difficulté principale était de maintenir la cohérence du graphe lors des opérations d'annulation (undo) : retirer une tuile doit déconnecter exactement les arêtes ajoutées lors de son placement, sans affecter les autres connexions. Nous avons résolu ce problème en indexant les segments par identifiant de tuile (\texttt{segmentsById : Map<Integer, Set<TileSegment>>}), ce qui permet de retirer en une passe tous les nœuds et arêtes associés à une tuile donnée via \texttt{unlinkTileToGraph}.
+
+\paragraph{MiniMax et gestion du timeout.}
+L'intégration d'une contrainte de temps stricte dans un algorithme récursif a requis une architecture particulière. Interrompre brutalement la récursion en cours (via une exception ou un flag partagé) risquait de laisser le moteur dans un état incohérent après un \texttt{undo} partiel. La solution adoptée consiste à vérifier le budget temps à chaque nœud racine de l'arbre (avant d'entrer dans la récursion d'un nouveau coup), et à conserver \texttt{bestMoveSoFar} mis à jour à chaque coup complètement évalué. Ainsi, si le temps expire entre deux coups, le dernier coup entièrement évalué est renvoyé sans état corrompu.
+
+\paragraph{Thread safety du réseau.}
+Le serveur gère plusieurs connexions TCP simultanées dans des threads distincts (un \texttt{ClientHandler} par joueur). Les accès concurrents à l'état partagé (liste des joueurs, invitations en cours, sessions de jeu) ont nécessité l'utilisation d'un \texttt{ReadWriteLock} dans \texttt{ServerStateManager} : plusieurs threads peuvent lire simultanément, mais toute écriture (changement de statut, création d'invitation) est exclusive. Cela a évité les data races observées lors des premiers tests réseau (invitations acceptées deux fois, sessions créées en double).
+
+\paragraph{État JavaFX et thread Application.}
+La GUI JavaFX ne peut être instanciée que depuis le thread \textit{Application} géré par le runtime. Lors des tentatives d'initialisation de la fenêtre de jeu depuis le \texttt{main} ordinaire (via le Builder envisagé), des exceptions \texttt{IllegalStateException} survenaient systématiquement. La solution a été de déléguer entièrement la construction de la GUI à la méthode \texttt{start(Stage)} de \texttt{CarcassonneApp}, et de n'utiliser \texttt{Platform.runLater()} que pour les mises à jour de l'interface déclenchées depuis les callbacks Observer.
+
+\paragraph{Unification du comportement entre la GUI et le CLI.} La GUI et le CLI fonctionnent désormais de manière identique du point de vue du \textit{controller} : les deux vues passent par le même patron de commandes (\texttt{SaveCommand}, \texttt{LoadCommand}, \texttt{QuitCommand}, \texttt{RedrawCommand}), partagent le même \texttt{CommandContext} et se mettent à jour via le même mécanisme d'observers. Ce refactoring a supprimé la dualité antérieure où la GUI appelait directement le \texttt{GameEngine} tandis que le CLI transitait par des objets \texttt{Command}, ce qui n'était pas satisfaisant d'un point de vue génie logiciel.
+
+\subsection{Limitations et Points d'Amélioration}
+
+Malgré l'état d'avancement global, plusieurs limitations ont été identifiées.
+
+\paragraph{Analyse critique de l'IA.} L'IA implémentée est riche sur le plan algorithmique (Random, Minimax, approfondissement itératif, MCTS), mais elle reste principalement guidée par des heuristiques expertes codées à la main. Ce choix est pertinent pour garantir la lisibilité des décisions et le contrôle des comportements, mais il introduit un biais : la qualité du jeu dépend fortement des pondérations choisies (pression sur les villes, conservation des meeples, valorisation des champs) et de leur robustesse selon la phase de partie. En pratique, les profils agressif/défensif produisent des styles distincts, mais leurs performances relatives varient selon le seed, le tirage et l'adversaire. Une évaluation plus systématique, via des tournois automatisés à grande échelle avec intervalles de confiance, permettrait de mieux séparer l'effet des heuristiques de la variance due au jeu stochastique.
+
+\paragraph{Robustesse réseau.} Le système réseau fonctionne en environnement local mais n'a pas été testé en conditions réelles (latence, perte de paquets, NAT traversal). La déconnexion d'un joueur en cours de partie est gérée via un message \texttt{PLAYER\_LEFT} qui notifie l'adversaire et ramène les deux joueurs au lobby, mais il n'y a pas de mécanisme de reconnexion automatique pour reprendre une partie interrompue.
+
+\paragraph{Extensibilité des règles.} L'architecture supporte l'extension \textit{The River} mais l'ajout d'autres extensions (Inns \& Cathedrals, Traders \& Builders) nécessiterait des modifications dans le système de scoring et le modèle de tuiles. En l'état, les règles de scoring sont codées dans \texttt{ScoringService} sans mécanisme de délégation par extension. Une architecture à base de plugins ou de modules de règles chargeables dynamiquement faciliterait ces ajouts. De même, le modèle de tuiles ne supporte pas les types de meeples spéciaux (gros meeple, maire, grange) introduits par certaines extensions.
+
+
+\subsection{Bugs Connus}
+
+Un bug fonctionnel bloquant a été identifié : lorsqu'une partie incluant une ou plusieurs IA est interrompue en lançant immédiatement une nouvelle partie, une erreur s'affiche et la partie suivante peut rester bloquée. Les messages \texttt{UDP Error: Socket closed} observés dans les logs lors de l'arrêt du serveur restent, eux, des erreurs attendues liées à la fermeture des sockets en mode écoute et n'affectent pas le fonctionnement du jeu.\\
+Il y a un autre bug mineur concernant le mode contest, il fonctionne uniquement lorsque on le lance en mode CLI.
+\subsection{Analyse de Performances}
+
+\paragraph{Intelligence artificielle.}
+Le temps de décision de \texttt{MiniMaxStrategy} dépend fortement de la profondeur et du facteur de branchement :
+\begin{itemize}[nosep]
+    \item \textbf{Profondeur 2} : entre 300 et 500~ms par coup en milieu de partie (facteur de branchement moyen $\approx 55$).
+    \item \textbf{Profondeur 3} : entre 3 et 8~secondes ; l'élagage alpha-beta réduit l'arbre effectif d'environ 40 à 60\,\% par rapport à un MiniMax naïf.
+    \item \texttt{IterativeMinMaxStrategy} (budget 5~s) atteint systématiquement la profondeur 2 et parfois la profondeur 3 dans le temps imparti.
+    \item \texttt{MCTSStrategy} (budget 5~s par défaut) effectue typiquement entre 800 et 2~000 simulations selon le nombre de coups légaux disponibles.
+\end{itemize}
+
+\paragraph{Parcours de graphes.}
+Le BFS de calcul de score (\texttt{AdjacencyList.getConnectedComponents}) s'exécute en moins de 1~ms pour les structures typiques, même en fin de partie (graphe pouvant dépasser 1~000 nœuds).
+
+\paragraph{Suite de tests.}
+La compilation et l'exécution des 1~781 tests unitaires (JUnit~5, Mockito) prennent environ 2~minutes~00~secondes à 3~minutes~00~secondes en fonction de nos machines, dont la majorité du temps est due aux tests d'IA impliquant des simulations de parties complètes et aux tests réseau.
+
+\subsection{Perspectives d'Amélioration}
+
+Plusieurs axes d'amélioration ont été identifiés pour des développements futurs.
+
+Sur le plan de l'\textbf{intelligence artificielle}, une amélioration prioritaire serait d'optimiser les stratégies déjà présentes (Minimax, MCTS et variante MCTS ML). L'intégration d'un ordonnancement des coups dans Minimax améliorerait l'efficacité de l'élagage alpha-beta. Côté MCTS/MCTS ML, un meilleur calibrage ainsi qu'un enrichissement de la sélection et des paramètres de simulation permettrait de stabiliser la qualité des coups selon les phases de partie.
+
+Sur le plan du \textbf{mode concours}, l'outil n'est pas intégré dans la version actuelle mais serait particulièrement pertinent pour évaluer automatiquement les différentes stratégies d'IA sur un grand nombre de parties et produire des statistiques de performance comparables. Ainsi nous pourrions créer une heuristique adaptative en fonction de la situation de la partie ce qui rendrait les IA bien plus performantes.
+
+Sur le plan de l'\textbf{extensibilité}, la mise en place d'un système de plugins pour les extensions de règles constitue l'amélioration architecturale la plus impactante. Ce système permettrait de charger dynamiquement de nouvelles extensions (Inns \& Cathedrals, Traders \& Builders) sans modifier le code existant. Il faudrait pour cela abstraire les règles de scoring dans des modules chargeables indépendamment, et étendre le modèle de tuiles pour supporter de nouveaux types de segments et de meeples.
+
+Sur le plan du \textbf{réseau}, la robustesse pourrait être améliorée par l'ajout d'un mécanisme de reconnexion automatique en cas de déconnexion temporaire, d'un système de heartbeat pour détecter les connexions inactives, et du support du NAT traversal pour permettre le jeu entre réseaux différents. Le protocole de communication pourrait également être enrichi pour supporter la synchronisation d'état plutôt que la simple transmission d'actions, ce qui permettrait de récupérer une session après une interruption.
+
+\subsection{Utilisation des IA Génératives} \label{subsec:utilisation_ia}
+
+Au cours du projet, nous avons utilisé \textbf{GitHub Copilot} (modèle GPT-4.1) comme assistant de développement, principalement dans ces contextes.
+
+\paragraph{Mode Blitz} : Lors de l'implémentation du mode Blitz, Copilot a été utilisé pour suggérer des structures de code permettant d'intégrer une contrainte de temps dans le moteur de jeu. On a notamment utilisé l'outil pour l'implémentation de la classe \texttt{PlayerTimer}.
+
+\paragraph{Module réseau.} Des parties du module réseau (protocole TCP, découverte UDP, système d'invitations, gestion des sessions) ont été développées avec l'accompagnement de Copilot en mode chat. L'outil a été utilisé pour suggérer des structures de code, proposer des approches de conception et aider au débogage. Chaque suggestion a été relue, testée et adaptée à notre architecture avant d'être intégrée.
+
+\paragraph{Tests unitaires.} Une part importante des tests unitaires du projet a été générée à l'aide de Copilot. L'outil a facilité l'écriture de cas de test couvrant les scénarios nominaux, les cas limites et les cas d'erreur pour l'ensemble des modules (modèle, contrôleur, IA, réseau). Les tests générés ont été revus pour s'assurer qu'ils testent effectivement le bon comportement et non une implémentation triviale, et complétés manuellement lorsque des scénarios spécifiques au jeu n'étaient pas couverts.
+
+\paragraph{Algorithmes d'IA : MCTS et MCTS-ML.} Copilot a fourni une structure de base pour les algorithmes MCTS et MCTS-ML, permettant une orientation générale sur la direction à suivre pour l'implémentation. Cette structure initiale a servi de guide pour les étapes suivantes, notamment la conception détaillée de la sélection UCT, des simulations de trajectoires, de la mise à jour des statistiques et du cadre pour intégrer le sélecteur ML.
+
+
+
+%------------------------------------------------------------------------------
+%	BIBLIOGRAPHY
+%------------------------------------------------------------------------------
+
+\bibliographystyle{plain}
+\bibliography{bibliography}
+
+%------------------------------------------------------------------------------
+%	APPENDIX
+%------------------------------------------------------------------------------
+
+\clearpage
+\appendix
+\section{Liste des 40 Besoins} \label{sec:besoins}
+
+Le tableau suivant recense les 40 besoins identifiés pour le projet, accompagnés de leur état de réalisation : \textbf{Fait} (fonctionnalité complète et testée), \textbf{Partiel} (fonctionnalité partiellement implémentée) ou \textbf{Non fait}.
+
+\begin{longtable}{|c|p{9cm}|c|}
+\hline
+\textbf{ID} & \textbf{Description} & \textbf{État} \\ \hline
+\endfirsthead
+\hline
+\textbf{ID} & \textbf{Description} & \textbf{État} \\ \hline
+\endhead
+F1 & Lancement du programme depuis la ligne de commande via un exécutable ou script nommé \texttt{carcassonne}. Supporte les options \texttt{-h}, \texttt{-{}-help}, \texttt{-V}, \texttt{-{}-version}, \texttt{-v}, \texttt{-{}-verbose}, \texttt{-d}, \texttt{-{}-debug}. Messages utilisateur sur \texttt{stdout}, erreurs sur \texttt{stderr}, code retour 0 (succès) ou 1 (erreur). & \textbf{Fait} \\ \hline
+F2 & Fichier de configuration au format INI nommé \texttt{.carcassonnerc} dans le répertoire HOME. Lu au démarrage ; les options CLI supplantent celles du fichier. Si absent, création d'un fichier minimal. Si invalide, avertissement affiché sans écraser le fichier. & \textbf{Fait} \\ \hline
+F3 & Internationalisation : langue par défaut anglais, français supporté au minimum. Utilisation des variables d'environnement \texttt{LANG} et \texttt{LC\_ALL}. Si langue non supportée, avertissement et démarrage en anglais. & \textbf{Fait} \\ \hline
+F4 & Interface en ligne de commande (CLI) : démarrage d'une nouvelle partie par défaut. Prise en charge des options au lancement et chargement depuis un fichier de sauvegarde en argument. & \textbf{Fait} \\ \hline
+F5 & Interface graphique (GUI) lancée via l'option \texttt{-g} ou \texttt{-{}-gui}. Même moteur de jeu que le CLI, mais interactions propres à la fenêtre graphique (boutons, menus, raccourcis, glisser-déposer). & \textbf{Fait} \\ \hline
+F6 & Mode blitz (\texttt{-b}, \texttt{-{}-blitz}) : temps maximum par joueur. Notification lors de l'expiration du temps. Option \texttt{-t TIME} / \texttt{-{}-time TIME} pour spécifier la limite (défaut : 30 minutes). & \textbf{Fait} \\ \hline
+F7 & Mode contest (\texttt{-c}, \texttt{-{}-contest}) : lit un fichier de position de jeu en argument et affiche sur \texttt{stdout} le coup à jouer. & \textbf{Fait} \\ \hline
+F8 & Graine aléatoire (\texttt{-s [N]}, \texttt{-{}-seed [N]}) pour le générateur pseudo-aléatoire. Par défaut, graine obtenue en mixant l'heure système et au moins un autre facteur aléatoire. & \textbf{Fait} \\ \hline
+F9 & Deux algorithmes de mélange des tuiles : \texttt{fisher-yates} (défaut) et \texttt{naive}. Option \texttt{-x [SHUFFLE]} / \texttt{-{}-shuffle [SHUFFLE]}. Tests statistiques vérifiant l'uniformité de distribution des deux algorithmes. & \textbf{Fait} \\ \hline
+F10 & Option \texttt{-p N} / \texttt{-{}-players NUMBER} pour le nombre de joueurs (2 à 8, défaut : 2). Option \texttt{-r} / \texttt{-{}-river} pour jouer avec les tuiles de l'extension \textit{The River}. & \textbf{Fait} \\ \hline
+F11 & Gestion complète des règles du jeu : validation des coups, mise à jour de l'état, détection de fin de partie, calcul des scores et détermination du gagnant ou match nul. & \textbf{Fait} \\ \hline
+F12 & Gestion des erreurs utilisateur : affichage d'un avertissement explicite et nouvelle demande de saisie en cas de coup invalide ou d'erreur de l'utilisateur. & \textbf{Fait} \\ \hline
+F13 & Gestion de l'historique avec fonctionnalités undo/redo pour les joueurs humains. Le undo annule le dernier coup humain et tous les coups IA intermédiaires. Si un coup différent est joué après un undo, l'historique futur est effacé. & \textbf{Fait} \\ \hline
+F14 & Affichage de conseils (\textit{hints}) basés sur l'état actuel du jeu, présentés de manière simple et compréhensible pour l'utilisateur. & \textbf{Fait} \\ \hline
+F15 & Shell interactif CLI avec prompt \texttt{>>}. Commandes supportées : \texttt{new}, \texttt{help}, \texttt{quit}, \texttt{load}, \texttt{save}, \texttt{shuffle}, \texttt{hint}, \texttt{undo [N]}, \texttt{redo [N]}, \texttt{show hand/score/history/configuration}, \texttt{set PARAM=VALUE}. & \textbf{Fait} \\ \hline
+F16 & Proposition de sauvegarde avant de quitter si aucune sauvegarde n'a été faite depuis le dernier coup. Demande du chemin de fichier si l'utilisateur choisit de sauvegarder. & \textbf{Pas fait} \\ \hline
+F17 & Édition de la ligne de commande en cours : déplacement du curseur avec les flèches, insertion et suppression de caractères. Utilisation de GNU Readline / JLine / readline recommandée. & \textbf{Fait} \\ \hline
+F18 & Historique des commandes tapées : navigation avec les flèches haut/bas et recherche dans l'historique avec \texttt{<Ctrl>+<R>}. & \textbf{Fait} \\ \hline
+F19 & Complétion des commandes par la touche \texttt{<Tab>} : affichage de la commande unique correspondante, ou signal d'erreur puis liste des candidats au second appui si plusieurs correspondances. & \textbf{Fait} \\ \hline
+F20 & Notation des coups : format \texttt{TUILE/REFORIENTATION[/FACE]} (ex. \texttt{RCFR/3N1/E}). Validation du coup par le programme avec signalement d'erreur en cas de coup invalide. & \textbf{Fait} \\ \hline
+F21 & Sauvegarde et restauration de parties en format texte ASCII. Le fichier contient : paramètres (\texttt{[settings]}), état du jeu (\texttt{[game]}), historique (\texttt{[history]}). Parseur robuste aux erreurs de format avec messages explicites. & \textbf{Fait} \\ \hline
+F22 & Gestion des commentaires dans la sauvegarde : commentaires en ligne débutant par \texttt{\#} et commentaires en bloc délimités par \texttt{\{ \}}. & \textbf{Fait} \\ \hline
+F23 & Format des paramètres du jeu dans la sauvegarde : liste de couples clé-valeur sous la section \texttt{[settings]} (ex. \texttt{debug=true}, \texttt{turns-limit=100}, \texttt{ai-mode=minimax}). & \textbf{Fait} \\ \hline
+F24 & Format du plateau de jeu en ASCII : tuiles encodées par leurs quatre côtés (N, E, S, O) avec les lettres C, F, R, S. Éléments spéciaux indiqués après \texttt{/} (m, b). Positionnement sur plan cartésien. Notation des pions Meeple. & \textbf{Fait} \\ \hline
+F25 & Format de l'historique dans la sauvegarde : liste des tours au format \texttt{JOUEUR:TUILE[/POSITION[/PION]];} par ligne sous la section \texttt{[history]}. & \textbf{Fait} \\ \hline
+F26 & Module \texttt{graph} implémentant un graphe en liste d'adjacences pour représenter l'état du plateau. Module indépendant avec algorithmes de plus court chemin, comptage de composantes connexes, etc. & \textbf{Fait} \\ \hline
+F27 & Algorithmes de manipulation de graphes : validation d'un coup, calcul des coups possibles, application d'un coup, calcul des scores, détermination de la fin de partie. & \textbf{Fait} \\ \hline
+F28 & Interface graphique avec menu \texttt{File} (New Game, Load Game, Save Game, Configuration, Info, Quit) et menu \texttt{Game} (Undo, Redo, Pause, Hint). & \textbf{Fait} \\ \hline
+F29 & Raccourcis clavier GUI : \texttt{Ctrl+N/L/S/,/I/Q/U/R/P/H}. Possibilité pour l'utilisateur de définir ses propres raccourcis, sauvegardés dans le fichier de configuration. & \textbf{Fait} \\ \hline
+F30 & Glisser-déposer (\textit{drag'n'drop}) pour jouer à la souris en déplaçant les cartes sur la table de jeu. & \textbf{Fait} \\ \hline
+F31 & Temps de réflexion borné pour l'IA via \texttt{-{}-ai-time TIME} (défaut : 5 secondes). Joue le meilleur coup trouvé si le temps est écoulé. & \textbf{Fait} \\ \hline
+F32 & Algorithme Minimax avec élagage $\alpha\beta$ pour l'évaluation des coups. Mode par défaut du joueur artificiel (\texttt{-{}-ai-mode minimax}). & \textbf{Fait} \\ \hline
+F33 & Au moins trois fonctions d'évaluation pour Minimax, sélectionnables via \texttt{-{}-ai-minimax-scoring [SCORING]}. Une fonction est définie par défaut. & \textbf{Fait} \\ \hline
+F34 & Mode approfondissement itératif de Minimax (\texttt{-{}-ai-mode iterative}) : augmentation progressive de la profondeur de recherche en fonction du temps de réflexion disponible. & \textbf{Fait} \\ \hline
+F35 & Profondeur de recherche Minimax via \texttt{-{}-ai-minimax-depth DEPTH}. Si non précisée, déterminée automatiquement selon le temps disponible. & \textbf{Fait} \\ \hline
+F36 & Algorithme Monte Carlo Tree Search (MCTS) avec fonction de sélection UCT, activé via \texttt{-{}-ai-mode mcts}. & \textbf{Fait} \\ \hline
+F37 & Fonction de sélection MCTS par apprentissage automatique (\texttt{-{}-ai-mcts-selection ML}), entraînée sur une base de parties. Option \texttt{-{}-ai-mcts-selection SELECTION} avec choix \texttt{UCT} (défaut) ou \texttt{ML}. & \textbf{Fait} \\ \hline
+F38 & Réseau --- commandes de base : \texttt{server list}, \texttt{server start [PORT]}, \texttt{server stop}, \texttt{join [IP[:PORT]]}, \texttt{quit}, \texttt{ping/pong}. Broadcast UDP sur port 12346, TCP sur port 12345 par défaut. Timeout déconnexion : 1 minute. & \textbf{Fait} \\ \hline
+F39 & Serveur multi-clients avec thread par client ou programmation asynchrone. Synchronisation des accès concurrents (mutex). Commandes : \texttt{server status}, \texttt{players}, \texttt{scoreboard}, \texttt{new PLAYER\_ID}. Routage et validation des coups côté serveur. Options \texttt{-s [PORT]}, \texttt{-{}-server}, \texttt{-d}, \texttt{-{}-daemon}. & \textbf{Fait} \\ \hline
+F40 & Système d'invitations : commandes \texttt{new} (invitation), \texttt{accept}, \texttt{decline}, \texttt{cancel}, \texttt{away}, \texttt{back}. Timeout d'invitation 5 minutes. Notification des joueurs, gestion des statuts \texttt{idle}, \texttt{away}, \texttt{waitgame}, \texttt{ingame}. & \textbf{Fait} \\ \hline
+\end{longtable}
+
+\end{document}

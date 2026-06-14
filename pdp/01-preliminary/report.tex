@@ -1,0 +1,760 @@
+\documentclass[a4paper]{article}
+
+\usepackage{pdp}
+\usepackage{dirtree}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{hyperref} 
+
+%------------------------------------------------------------------------------
+%	REPORT INFORMATION
+%------------------------------------------------------------------------------
+
+\title{Carcassonne Java}
+\subtitle{Rapport préliminaire}
+\author{Maxime Cottavoz, Enzo Minery, Loris Pineaud, Mathis Bensacq, Théo Cousineau}
+
+%------------------------------------------------------------------------------
+
+\begin{document}
+
+%------------------------------------------------------------------------------
+%	TITLE PAGE
+%------------------------------------------------------------------------------
+
+\maketitle
+\thispagestyle{empty}
+
+%------------------------------------------------------------------------------
+%	TABLE OF CONTENTS
+%------------------------------------------------------------------------------
+
+
+%------------------------------------------------------------------------------
+%	MAIN MATTER
+%------------------------------------------------------------------------------
+
+\section{Introduction} \label{sec:introduction}
+Ce rapport présente le projet \textit{Carcassonne}, une implémentation en Java du jeu de tuiles stratégique. Nous abordons :
+\begin{itemize}
+    \item Le contexte et les règles du jeu.
+    \item Les algorithmes et structures de données clés.
+    \item L'architecture logicielle envisagée.
+    \item Une spécification étendue (module Système \& Réseau).
+\end{itemize}
+
+\section{Contexte et Existant} \label{sec:contexte}
+
+\subsection{Historique} \label{subsec:historique}
+Carcassonne est un jeu de société créé en 2000 par Klaus-Jürgen Wrede, basé sur la construction de villes médiévales. Il se joue de 2 à 5 joueurs (8 avec l'extension "The River") et combine stratégie et hasard (pioche de tuiles aléatoires).
+
+\subsection{Règles du Jeu} \label{subsec:regles}
+Les règles suivantes sont basées sur le manuel officiel \cite{carcassonne_rules_2014}, édition 2014.
+
+\subsubsection{Matériel} \label{subsubsec:materiel}
+\begin{itemize}
+    \item 72 tuiles de base (96 avec les extensions comme "The River").
+    \item 64 meeples (8 couleurs).
+    \item 1 tuile de départ (fixe, avec une ville et des routes).
+    \item 1 règle du jeu et 1 aide-mémoire des scores.
+\end{itemize}
+
+\subsubsection{Déroulement d'une Partie} \label{subsubsec:deroulement}
+\begin{enumerate}
+    \item \textbf{Préparation} :
+          \begin{itemize}
+              \item La tuile de départ est placée au centre de la table.
+              \item Les tuiles sont mélangées et empilées faces cachées.
+              \item Chaque joueur choisit une couleur et prend ses 8 meeples.
+          \end{itemize}
+
+    \item \textbf{Tour de jeu} :
+          \begin{enumerate}
+              \item \textbf{Piocher une tuile} : Le joueur prend la tuile du dessus de la pile.
+              \item \textbf{Placer la tuile} :
+                    \begin{itemize}
+                        \item La tuile doit être placée de manière à ce qu'\textbf{au moins un côté} touche une tuile déjà posée.
+                        \item Les \textbf{bords doivent correspondre} (ex: une route doit se connecter à une route, une ville à une ville ...).
+                        \item Si aucun placement n'est possible, la tuile est retirée de la partie et le joueur repioche.
+                    \end{itemize}
+              \item \textbf{Placer un meeple} :
+                    \begin{itemize}
+                        \item Le joueur peut placer \textbf{un meeple} sur la tuile posée s'il le souhaite, sur une \textbf{structure} (ville, route, monastère, champ).
+                        \item Un meeple ne peut pas être placé sur une structure déjà occupée.
+                    \end{itemize}
+              \item \textbf{Marquer des points} :
+                    \begin{itemize}
+                        \item Si une structure est \textbf{complétée} (ex: une ville fermée), les points sont calculés et attribués.
+                        \item Les meeples sont \textbf{rendus} à leur propriétaire.
+                    \end{itemize}
+          \end{enumerate}
+
+    \item \textbf{Fin de partie} :
+          \begin{itemize}
+              \item La partie se termine lorsque la dernière tuile est posée.
+              \item Les structures \textbf{incomplètes} sont évaluées selon les règles de fin de partie (\cite{carcassonne_rules_2014}, p.8).
+              \item Le joueur avec le \textbf{plus de points} remporte la partie.
+          \end{itemize}
+\end{enumerate}
+
+\subsubsection{Règles de Placement des Tuiles} \label{subsubsec:placement_tuiles}
+\begin{itemize}
+    \item \textbf{Connexions valides} :
+          \begin{itemize}
+              \item Une \textbf{ville} (C) doit se connecter à une \textbf{ville} (murs alignés).
+              \item Une \textbf{route} (R) doit se connecter à une \textbf{route} (continuité visuelle).
+              \item Un \textbf{champ} (F) doit se connecter à un \textbf{champ} (même si visuellement il n'y a pas de bordure, les bords doivent toucher).
+              \item Un \textbf{monastère} (M) est isolé et ne se connecte à rien (sauf extensions spécifiques).
+          \end{itemize}
+
+    \item \textbf{Règles de placement strictes} :
+          \begin{itemize}
+              \item La tuile doit \textbf{toucher au moins une autre tuile} déjà posée.
+              \item \textbf{Tous les bords en contact} doivent avoir des types compatibles (ex: C avec C, R avec R, F avec F).
+              \item \textbf{Interdit} : Placer une tuile "en l'air" ou avec des connexions incompatibles (ex: R avec C).
+          \end{itemize}
+
+    \item \textbf{Exemples} :
+          \begin{itemize}
+              \item \texttt{FFFF} (4 Champs) :
+                    \begin{itemize}
+                        \item \textbf{Peut se placer} uniquement si au moins un de ses 4 côtés touche un \textbf{champ} (F) d'une tuile existante.
+                        \item \textbf{Ne peut pas} être placée isolément au milieu du plateau.
+                    \end{itemize}
+              \item \texttt{RCFR} (Route-Cité-Champ-Route) :
+                    \begin{itemize}
+                        \item Doit connecter sa \textbf{route} (R) à une route existante \textbf{ou} sa \textbf{cité} (C) à une cité existante.
+                        \item Le côté \textbf{champ} (F) peut toucher n'importe quel champ.
+                    \end{itemize}
+          \end{itemize}
+
+    \item \textbf{Cas particuliers} :
+          \begin{itemize}
+              \item \textbf{Première tuile} : Doit obligatoirement toucher la tuile de départ.
+              \item \textbf{Tuiles "coins"} (ex: \texttt{CCFF}) : Doivent avoir au moins 1 côté compatible avec une tuile existante.
+          \end{itemize}
+\end{itemize}
+
+\subsubsection{Règles de Placement des Meeples} \label{subsubsec:placement_meeples}
+\begin{itemize}
+    \item \textbf{Types de meeples} :
+          \begin{itemize}
+              \item \textbf{Ville} : Placé sur une section de ville. Rapporte des points lorsque la ville est complétée.
+              \item \textbf{Route} : Placé sur une section de route. Rapporte des points lorsque la route est complétée.
+              \item \textbf{Monastère} : Placé sur un monastère. Rapporte des points lorsque le monastère est entouré.
+              \item \textbf{Champ} : Placé sur un champ. Rapporte des points à la fin de la partie, en fonction des villes adjacentes.
+          \end{itemize}
+    \item \textbf{Règles spécifiques} :
+          \begin{itemize}
+              \item Un meeple ne peut être placé que sur \textbf{une seule structure} à la fois.
+              \item Un meeple reste sur le plateau jusqu'à ce que sa structure soit complétée.
+              \item \textbf{Interdiction de placer un meeple} si la structure est déjà occupée.
+          \end{itemize}
+\end{itemize}
+
+\subsubsection{Calcul des Points} \label{subsubsec:calcul_points}
+\begin{table}[H]
+    \centering
+    \begin{tabular}{|l|l|l|}
+        \hline
+        \textbf{Structure} & \textbf{Règles de Complétion} & \textbf{Points}                       \\ \hline
+        Ville              & Fermeture complète (murs)     & 2 pts par tuile + 2 pts par bouclier. \\ \hline
+        Route              & Connexion entre 2 extrémités  & 1 pt par tuile.                       \\ \hline
+        Monastère          & Entouré de 8 tuiles           & 1 pt par tuile adjacente + monastère. \\ \hline
+        Champ              & Fin de partie                 & 3 pts par ville adjacente.            \\ \hline
+    \end{tabular}
+    \caption{Règles de calcul des points (Carcassonne-rules-2014.pdf).}
+    \label{tab:scoring_rules}
+\end{table}
+
+\subsubsection{Extensions} \label{subsubsec:extensions}
+\begin{itemize}
+    \item \textbf{The River} :
+          \begin{itemize}
+              \item Ajoute 12 tuiles formant une rivière.
+              \item La rivière doit être placée en premier, avant les autres tuiles.
+              \item Les meeples ne peuvent pas être placés sur la rivière.
+          \end{itemize}
+\end{itemize}
+
+\subsection{Complexité} \label{subsec:complexite}
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|c|c|}
+\hline
+\textbf{Jeu}                      & \textbf{Espace d'états}       & \textbf{Arbre de jeu} \\ \hline
+Échecs                            & $10^{46}$                     & $10^{123}$            \\ \hline
+Carcassonne (base + The River)    & $>10^{50}$ \cite{heyden_2009} & $8.8 \times 10^{194}$ \\ \hline
+Go (19x19)                        & $10^{170}$                    & $10^{360}$            \\ \hline
+\end{tabular}
+\caption{Comparaison des complexités. Carcassonne ($>10^{50}$) est \textbf{plus complexe} que les échecs ($10^{46}$) mais moins que le Go ($10^{170}$). Source : \cite{heyden_2009}.}
+\label{tab:complexite}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Calcul de l'espace d'états} \cite{heyden_2009} :
+          \begin{itemize}
+              \item \textbf{Jeu de base} (72 tuiles) :
+                    \begin{itemize}
+                        \item Nombre de polyominoes libres : $>10^{50}$ (tuiles + rotations).
+                        \item Méthode : Permutations des 72 tuiles avec contraintes de connexion.
+                    \end{itemize}
+              \item \textbf{Avec "The River"} (84 tuiles) : $>10^{58}$ (ajout de 12 tuiles linéaires).
+          \end{itemize}
+
+    \item \textbf{Calcul de l'arbre de jeu} :
+          \begin{itemize}
+              \item Facteur de branchement moyen : 55 coups/tour (71 tours).
+              \item Formule : $55^{71} \approx 8.8 \times 10^{194}$.
+          \end{itemize}
+
+\end{itemize}
+
+\subsection{Existant} \label{subsec:existant}
+
+\subsubsection*{Ressources Externes}
+\begin{itemize}
+    \item \textbf{Jeu Carcassonne sur Steam} : Implémentation propriétaire (C++/Unity).
+    \item \textbf{jCarcassonne} (GitHub) : Projet open-source en Java (MVC + mélange naïf).
+    \item \textbf{Bibliothèques} : JGraphT, Apache Commons CLI, JavaFX.
+\end{itemize}
+
+\subsubsection*{Références Clés}
+\begin{itemize}
+    \item \textbf{Parcours de graphes} : Cormen et al. (2009) .
+    \item \textbf{Mélange Fisher-Yates} : Fisher \& Yates (1938) .
+    \item \textbf{Génération aléatoire} : OSDev Wiki (2023).
+\end{itemize}
+
+
+\section{Algorithmes et Structures de Données} \label{sec:algorithmes}
+
+\subsection{Structures de données} \label{subsec:structures_donnees}
+\begin{itemize}
+    \item \textbf{Grille de tuile} : Représentée par une Map<Position, Tile> pour un accès rapide aux tuiles par coordonnées(x,y) et évite l'allocation inutile de case vide par le biais d'un tableau 2D.
+    \item \textbf{Graphe de topologie} : Représenté par une liste d'adjacences, AdjacencyList<TileSegment>, où chaque nœud est un segment de tuile et chaque arête une connexion. Un segment de tuile correspond à une partie spécifique d'une tuile (dans le pire des cas, si le côté d'une tuile est un "Road" alors il y aura de deux segment "Field" et d'un segment "Road").
+    \item \textbf{Historique} : Représenté par deux piles, Stack<Command>, une pour les actions effectuées (pour le "Undo") et une pour les actions annulées (pour le "Redo").
+\end{itemize}
+
+\subsection{Algorithmes} \label{subsec:algorithmes}
+\subsubsection{Mélange de tuiles} \label{subsubsec:melange_tuiles}
+\begin{itemize}
+    \item \textbf{Objectif} : Obtenir un mélange de tuile pour construire une pioche.
+    \item \textbf{Contraintes} : La pile doit être aléatoire pour éviter les répétitions et les similarités de partie (84! configurations possibles).
+    \item \textbf{Mélange naïf}
+          \begin{verbatim}
+            Algo_naif(T,n)
+              Pour i de 0 à n-1
+                  j = random(0, n-1)
+                  Echanger(T[j], T[i])
+            \end{verbatim}
+    \item \textbf{Mélange Fisher-Yates}
+          \begin{verbatim}
+            Algo_FisherYates(T,n)
+                Pour i de n-1 à 0
+                  j = random(0, i)
+                  Echanger(T[j], T[i])
+            \end{verbatim}
+    \item \textbf{Complexité} : O(n) pour les deux algorithmes.
+          Cependant Fisher-Yates évite les biais statistiques car il possède une meilleure distribution du fait que chaque tuile est tiré au sort pour être échangé ce qui n'est pas le cas de l'algo naïf.
+\end{itemize}
+
+\subsubsection{ Random seeding } \label{subsubsec:seeding}
+\begin{itemize}
+
+    \item \textbf{Objectif} : Obtenir une suite de nombre àléatoire. Dans notre cas une suite de 84 nombres pour que l'on puisse l'utiliser pour cette suite de nombres "aléatoires" dans les mélanges de tuile.
+    \item \textbf{Contraintes} : La suite doit être reproductible à partir du même premier nombre aléatoire (la même graine).
+    \item \textbf{Obtention du nombre de départ} (graine) : en prenant les 10 derniers chiffres de l'heure POSIX (en millisecondes depuis 1970).
+    \item \textbf{Générateur Pseudo-aléatoire} (PRNG) pour obtenir le prochain nombre pseudo aléatoire grâce à l'aide d'un algorithme déterministe qui est en réalité une suite d'opération mathématiques (ce que subiront tous les nombres de la suite pour construire le prochain). En effet le nombre n+1 de la suite est crée en prenant le nombre n de la suite et l'injectant dans notre générateur de sorte à obtenir à la sortie notre fameux nombre pseudo-aléatoire
+
+    \item \textbf{Autres Contraintes} : Générateur doit être suffisemment sécurisé pour ne pas être prévisible ou compréhensible car sinon on pourrait donc deviner la prochaine tuile qui va sortir à partir de la séquences de tuiles déjà sortie.
+
+\end{itemize}
+
+\subsubsection{Parcours de graphes}\label{subsubsec:parcours_graphes}
+\begin{itemize}
+
+    \item \textbf{Validation des coups} : Vérification des connexions entre tuiles adjacentes. Parcours de \textbf{Grille} via une Hashmap ( Map(Position, Tile) ).
+
+    \item \textbf{Appliquer un coup sur l'état du jeu} : Ajouter la tuile dans le \textbf{Graphe} (listes d'adjacences) ainsi que dans la \textbf{Grille}.
+
+    \item \textbf{Calcule des coups possibles pour un joueur} : calcule la compatibité d'une Tuile à ses voisines via la \textbf{Grille}.
+
+    \item \textbf{Calculer les scores des joueurs} : Parcours en profondeur ou en largeur dans \textbf{Graphe} pour calculer les scores de chaques joueurs notamment pour explorer les Fields dans le graph.
+
+\end{itemize}
+
+\section{Architecture du Projet} \label{sec:architecture}
+
+\subsection{Découpage en Modules} \label{subsec:decoupage_modules}
+\begin{verbatim}
+|-- Main.java                     <-- Point d'entrée (parse les arguments CLI)
+|
+|-- model/                        <-- LE MODÈLE (État pur du jeu)
+|   |--Tile.java                  <-- Structure d'une tuile (CCRR/b, etc.)
+|   |--Board.java                 <-- État du plateau (Grille/Graphe)
+|   |--Player.java                <-- Données du joueur (Score, Meeples)
+|   |-- graph/                    <-- Module Graphe indépendant
+|   |   |-- AdjacencyList.java
+|   |   |-- Node.java
+|   |-- engine/                   <-- Moteur de règles (The River, Base)
+|   |   |-- GameEngine.java
+|   |   |-- ScoreCalculator.java
+|   |-- util/                     <-- Algorithmes de mélange (Fisher-Yates et naïf)
+|
+|-- view/                         <-- LA VUE (Affichage uniquement)
+|   |-- gui/                      <-- JavaFX
+|   |   |-- GameWindow.java
+|   |   |-- components/           <-- Éléments réutilisables (BoardCanvas)
+|   |-- cli/                      <-- JLine
+|       |-- TerminalView.java
+|       |-- Renderer.java
+|
+|-- controller/                   <-- LE CONTRÔLEUR (Interactions)
+|    |-- InputController.java     <-- Fait le lien entre Clic/Touche et le Modèle
+|    |-- ActionHandler.java       <-- Valide les intentions du joueur
+|
+|-- net/                          <-- RÉSEAU (Rôle 4)
+|    |-- client/
+|    |-- server/
+|    |-- protocol/                <-- Encodage/Décodage des messages ASCII
+|
+|-- ai/                           <-- INTELLIGENCE ARTIFICIELLE
+|    |--MinimaxPlayer.java
+|    |-- MCTSPlayer.java
+|    |-- TensorFlowInference.java
+|
+|-- config/                       <-- SYSTÈME
+|    |-- ConfigLoader.java        <-- Lecture de .carcassonnerc
+|    |-- I18n.java                <-- Gestion des langues
+\end{verbatim}
+
+\subsection{Responsabilités des Modules} \label{subsec:responsabilites_modules}
+\begin{itemize}
+    \item \texttt{Main.java} : Point d'entrée principal, initialise les modules.
+    \item \texttt{model/} : Contient les classes métiers (tuiles, plateau, joueurs) et la logique du jeu (règles, calculs de scores, graphes).
+    \item \texttt{view/} : Affichage (CLI et GUI), séparé du modèle.
+    \item \texttt{controller/} : Gère les interactions utilisateur.
+    \item \texttt{net/} : Module réseau pour le multijoueur (hors scope de ce rapport).
+    \item \texttt{ai/} : Intelligence artificielle (hors scope de ce rapport).
+    \item \texttt{config/} : Gestion des configurations et internationalisation.
+\end{itemize}
+
+\subsection{Design Patterns} \label{subsec:design_patterns}
+\begin{itemize}
+    \item \textbf{Observer} : Permet la synchronisation entre la Vue et le Modèle sans que la Vue ait besoin de connaître le Modèle.
+    \item \textbf{Command} : Implémente les actions des joueurs (placer tuile, placer meeple) avec support pour Undo/Redo depuis le controller.
+    \item \textbf{Strategy} : Permet de changer dynamiquement les algorithmes d'IA (Minimax, MCTS, TensorFlow) ou les algorithmes de mélange de tuiles (Fisher-Yates ou naïf).
+\end{itemize}
+
+\section{Intelligence Artificielle} \label{sec:intelligence_artificielle}
+
+Cette section présente les différentes approches d'intelligence artificielle envisagées pour permettre aux joueurs de jouer contre des adversaires contrôlés par le système.
+
+\subsection{Calcul de l'Heuristique} \label{subsec:heuristique}
+
+La fonction d'évaluation heuristique est au cœur des algorithmes de recherche d'IA. Elle permet d'évaluer la qualité d'une position sans explorer toutes les continuations possibles.
+
+\subsubsection{Facteurs Considérés} \label{subsubsec:facteurs_heuristique}
+
+\begin{itemize}
+    \item \textbf{Points actuels} : Score obtenu jusqu'à présent par le joueur. C'est la base du calcul d'évaluation.
+
+    \item \textbf{Points potentiels des structures incomplètes} : Estimation des points gagnables en complétant des villes, routes, monastères et champs. Cela permet à l'IA d'identifier les opportunités à moyen terme.
+
+    \item \textbf{Disponibilité des meeples} : Nombre de meeples libres disponibles pour placer sur le plateau. Un joueur avec peu de meeples a moins de flexibilité stratégique.
+
+    \item \textbf{Contrôle territorial} : Comparaison du nombre de structures contrôlées par rapport à l'adversaire. Dominer le plateau est un indicateur de position forte.
+
+    \item \textbf{Blocage adversaire} : Pénalité appliquée pour réduire les opportunités de l'adversaire. Une position qui limite les choix de l'ennemi est généralement préférable.
+\end{itemize}
+
+\subsection{Minimax avec Élagage Alpha-Beta} \label{subsec:minimax}
+
+Le Minimax est un algorithme classique pour les jeux à deux joueurs avec information parfaite. Il repose sur le principe de l'alternance entre les tours des joueurs.
+
+\begin{itemize}
+    \item \textbf{Objectif} : Trouver le coup optimal en supposant que l'adversaire joue aussi de manière optimale.
+
+    \item \textbf{Principe} : Explorer l'arbre de jeu en alternant entre :
+          \begin{itemize}
+              \item \textbf{Maximiser} : Choisir le coup qui augmente le plus le score du joueur.
+              \item \textbf{Minimiser} : Supposer que l'adversaire choisira le coup qui réduit au maximum le score du joueur.
+          \end{itemize}
+
+    \item \textbf{Évaluation} : Utilise la fonction d'heuristique présentée ci-dessus pour évaluer les positions terminales (feuilles de l'arbre).
+
+    \item \textbf{Optimisation (Alpha-Beta)} : L'élagage Alpha-Beta réduit significativement le nombre de nœuds explorés en éliminant les branches qui ne peuvent pas affecter la décision finale. Une profondeur d'exploration typique se situe entre 3 et 4 niveaux.
+\end{itemize}
+
+\subsection{Monte Carlo Tree Search (MCTS)} \label{subsec:mcts}
+
+Le MCTS est un algorithme probabiliste qui évalue les coups par des simulations aléatoires plutôt que par une exploration exhaustive de l'arbre de jeu.
+
+\begin{itemize}
+    \item \textbf{Objectif} : Estimer la qualité des coups en jouant de nombreuses simulations jusqu'au bout de la partie, puis en calculant le taux de victoire.
+
+    \item \textbf{Processus en 4 phases} :
+          \begin{enumerate}
+              \item \textbf{Sélection} : Parcourir l'arbre depuis la racine jusqu'à un nœud non entièrement exploré, en favorisant les coups prometteurs.
+              \item \textbf{Expansion} : Ajouter un nouveau nœud enfant à l'arbre si le nœud sélectionné n'est pas terminal.
+              \item \textbf{Simulation} : Jouer une partie aléatoire complète à partir du nouveau nœud pour déterminer l'issue.
+          \end{enumerate}
+\end{itemize}
+
+\subsection{TensorFlow et Apprentissage Profond} \label{subsec:tensorflow}
+
+Une approche qui utilise des réseaux de neurones pour évaluer les positions et choisir les coups directement.
+\begin{itemize}
+    \item \textbf{Objectif} : Utiliser un modèle de réseau de neurones pré-entraîné pour :
+          \begin{itemize}
+              \item Évaluer la qualité d'une position sans exploration exhaustive.
+              \item Sélectionner directement le meilleur coup selon le modèle appris.
+          \end{itemize}
+
+    \item \textbf{Architecture} : Réseau de neurones convolutifs (CNN) pour analyser l'état du plateau :
+          \begin{itemize}
+              \item Entrée : Représentation de l'état du jeu (positions des tuiles, meeples, scores).
+              \item Couches convolutives : Extraient les motifs locaux pertinents du plateau.
+              \item Couches densément connectées : Combinent les caractéristiques pour produire une évaluation.
+          \end{itemize}
+
+    \item \textbf{Entraînement} : Deux approches possibles :
+          \begin{itemize}
+              \item \textbf{Apprentissage supervisé} : Utiliser un ensemble de parties jouées par des experts humains ou d'autres IA.
+              \item \textbf{Apprentissage par renforcement} : Faire jouer l'IA contre elle-même de manière itérative pour améliorer progressivement le modèle.
+          \end{itemize}
+\end{itemize}
+
+\section{Spécification Étendue} \label{sec:specification_etendue}
+
+\subsection{F.40 : Implémentation des Invitations et Acceptations} \label{subsec:f40}
+Cette fonctionnalité permet aux joueurs de s'envoyer des invitations pour rejoindre une partie, avec gestion des timeouts et des réponses (refus et acceptation).
+
+\subsubsection{Prérequis} \label{subsubsec:f40_prequis}
+\begin{itemize}
+    \item \textbf{F.1 (Parser CLI)} : Parsing des arguments réseau pour configurer les timeouts d'invitation (300s par défaut).
+    \item \textbf{F.2 (Configuration)} : Lecture du fichier \texttt{.carcassonnerc} pour le délai d'expiration des invitations.
+    \item \textbf{F.38 (UDP)} : Découverte des serveurs pour identifier les joueurs disponibles.
+    \item \textbf{F.39 (TCP)} : Connexions stables pour échanger les messages d'invitation.
+\end{itemize}
+
+\subsubsection{Sous-Besoins et Actions} \label{subsubsec:f40_sous_besoins}
+
+\paragraph{F.40.1 : Envoi d'une invitation} \label{par:f40_1}
+\begin{itemize}
+    \item \textbf{Fonction} : \texttt{sendInvitation}
+    \item \textbf{Signature} :
+          \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signature de la méthode \texttt{sendInvitation}},
+        label=lst:sendInvitationSig
+    ]
+public String sendInvitation(String from, String to, Map<String, Object> gameSettings);
+    \end{lstlisting}
+
+    \item \textbf{Entrées} :
+          \begin{itemize}
+              \item \texttt{from} : Pseudo de l'expéditeur (ex: \texttt{"Maxime"}).
+              \item \texttt{to} : Pseudo du destinataire (ex: \texttt{"Pierre"}).
+              \item \texttt{gameSettings} : Paramètres de la partie (ex: \texttt{\{"players": 2, "extensions": ["river"]\}}).
+          \end{itemize}
+
+    \item \textbf{Sortie} :
+          \begin{itemize}
+              \item Retourne un \texttt{sessionId} unique (ex: \texttt{"abc123"}).
+          \end{itemize}
+
+    \item \textbf{Test unitaire} :
+          \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Test unitaire pour \texttt{sendInvitation}},
+        label=lst:testSendInvitation
+    ]
+@Test
+public void testSendInvitation() {
+    InvitationManager manager = new InvitationManager();
+    Map<String, Object> settings = new HashMap<>();
+    String sessionId = manager.sendInvitation("Maxime", "Pierre", Map.of("players", 2));
+    settings.put("timeout", 300);
+    assertNotNull(sessionId);
+    assertTrue(manager.pendingInvitations.containsKey(sessionId));
+    assertEquals("Le timeout doit être de 300 secondes", 300, manager.pendingInvitations.get(sessionId).getTimeout());
+}
+    \end{lstlisting}
+\end{itemize}
+
+\paragraph{F.40.2 : Traitement des réponses (ACCEPT/DECLINE)} \label{par:f40_2}
+\begin{itemize}
+    \item \textbf{Fonction} : \texttt{processResponse}
+    \item \textbf{Signature} :
+          \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signature de la méthode \texttt{processResponse}},
+        label=lst:processResponseSig
+    ]
+public void processResponse(String sessionId, String player, boolean accepted);
+    \end{lstlisting}
+
+    \item \textbf{Entrées} :
+          \begin{itemize}
+              \item \texttt{sessionId} : ID de la session (ex: \texttt{"abc123"}).
+              \item \texttt{player} : Pseudo du joueur répondant (ex: \texttt{"Pierre"}).
+              \item \texttt{accepted} : \texttt{true} pour ACCEPT, \texttt{false} pour DECLINE.
+          \end{itemize}
+
+    \item \textbf{Sortie} :
+          \begin{itemize}
+              \item Aucune (\texttt{void}), mais :
+                    \begin{itemize}
+                        \item Si \texttt{accepted=true} : Crée une \texttt{GameSession} et notifie les joueurs.
+                        \item Si \texttt{accepted=false} : Envoie un message DECLINE à l'expéditeur.
+                    \end{itemize}
+          \end{itemize}
+
+    \item \textbf{Test unitaire} :
+          \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Test unitaire pour \texttt{processResponse}},
+        label=lst:testProcessResponse
+    ]
+@Test
+public void testProcessResponse_Accept() {
+    InvitationManager manager = new InvitationManager();
+    String sessionId = manager.sendInvitation("Maxime", "Pierre", Map.of("players", 2));
+    manager.processResponse(sessionId, "Pierre", true);
+    assertFalse(manager.pendingInvitations.containsKey(sessionId));
+}
+    \end{lstlisting}
+\end{itemize}
+
+\paragraph{F.40.3 : Gestion des timeouts} \label{par:f40_3}
+\begin{itemize}
+    \item \textbf{Fonction} : \texttt{handleTimeout}
+    \item \textbf{Signature} :
+          \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signature de la méthode \texttt{handleTimeout}},
+        label=lst:handleTimeoutSig
+    ]
+private void handleTimeout(String sessionId);
+    \end{lstlisting}
+
+    \item \textbf{Entrées} :
+          \begin{itemize}
+              \item \texttt{sessionId} : ID de la session expirée (ex: \texttt{"abc123"}).
+          \end{itemize}
+
+    \item \textbf{Sortie} :
+          \begin{itemize}
+              \item Aucune (\texttt{void}), mais :
+                    \begin{itemize}
+                        \item Envoie un message TIMEOUT à l'expéditeur.
+                        \item Supprime l'invitation de \texttt{pendingInvitations}.
+                    \end{itemize}
+          \end{itemize}
+
+    \item \textbf{Test unitaire} :
+          \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Test unitaire pour \texttt{handleTimeout}},
+        label=lst:testHandleTimeout
+    ]
+@Test
+public void testHandleTimeout() throws InterruptedException {
+    InvitationManager manager = new InvitationManager();
+    manager.sendInvitation("Maxime", "Pierre", Map.of("players", 2),1);
+    Thread.sleep(1500);
+    assertFalse(manager.pendingInvitations.containsKey("abc123"));
+}
+    \end{lstlisting}
+\end{itemize}
+
+\paragraph{F.40.4 : Annulation d'une invitation} \label{par:f40_4}
+\begin{itemize}
+    \item \textbf{Fonction} : \texttt{cancelInvitation}
+    \item \textbf{Signature} :
+          \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Signature de la méthode \texttt{cancelInvitation}},
+        label=lst:cancelInvitationSig
+    ]
+public void cancelInvitation(String sessionId, String player);
+    \end{lstlisting}
+
+    \item \textbf{Entrées} :
+          \begin{itemize}
+              \item \texttt{sessionId} : ID de la session à annuler (ex: \texttt{"abc123"}).
+              \item \texttt{player} : Pseudo de l'expéditeur (ex: \texttt{"Maxime"}).
+          \end{itemize}
+
+    \item \textbf{Sortie} :
+          \begin{itemize}
+              \item Aucune (\texttt{void}), mais :
+                    \begin{itemize}
+                        \item Envoie un message CANCEL au destinataire.
+                        \item Supprime l'invitation de \texttt{pendingInvitations}.
+                    \end{itemize}
+          \end{itemize}
+
+    \item \textbf{Test unitaire} :
+          \begin{lstlisting}[
+        language=Java,
+        basicstyle=\small\ttfamily,
+        frame=single,
+        breaklines=true,
+        caption={Test unitaire pour \texttt{cancelInvitation}},
+        label=lst:testCancelInvitation
+    ]
+@Test
+public void testCancelInvitation() {
+    InvitationManager manager = new InvitationManager();
+    String sessionId = manager.sendInvitation("Maxime", "Pierre", Map.of("players", 2));
+    manager.cancelInvitation(sessionId, "Maxime");
+    assertFalse(manager.pendingInvitations.containsKey(sessionId));
+}
+    \end{lstlisting}
+\end{itemize}
+
+\subsubsection{Intégration dans l'Architecture du Projet} \label{subsubsec:f40_integration}
+Les fonctions de gestion des invitations s'intègrent dans l'architecture globale comme suit :
+
+\begin{itemize}
+    \item \textbf{Module \texttt{net/}} :
+          \begin{itemize}
+              \item \texttt{InvitationManager.java} :
+                    \begin{itemize}
+                        \item \textbf{Rôle} : Gère la logique des invitations (création, timeouts, réponses).
+                        \item \textbf{Dépendances} :
+                              \begin{itemize}
+                                  \item Utilise \texttt{NetworkServer} (F.39) pour envoyer/recevoir les messages.
+                                  \item Utilise \texttt{GameSession} pour créer les parties après ACCEPT.
+                                  \item Utilise \texttt{MessageProtocol} pour sérialiser/désérialiser les messages JSON.
+                              \end{itemize}
+                        \item \textbf{Intégration} :
+                              \begin{itemize}
+                                  \item Appelé par \texttt{NetworkServer} quand un message \texttt{INVITE} est reçu.
+                                  \item Appelle \texttt{NetworkServer.broadcastSessionStart()} après un ACCEPT.
+                              \end{itemize}
+                    \end{itemize}
+
+              \item \texttt{MessageProtocol.java} (étendu) :
+                    \begin{itemize}
+                        \item \textbf{Rôle} : Ajoute les types de messages \texttt{INVITE}, \texttt{ACCEPT}, \texttt{DECLINE}, \texttt{TIMEOUT}, \texttt{CANCEL}.
+                        \item \textbf{Format} :
+                              \begin{itemize}
+                                  \item Tous les messages sont en JSON avec un champ \texttt{type}.
+                                  \item Exemple : \texttt{\{"type":"INVITE","from":"Maxime","to":"Pierre","session\_id":"abc123","timeout":300\}}
+                              \end{itemize}
+                    \end{itemize}
+
+              \item \texttt{NetworkServer.java} (modifié) :
+                    \begin{itemize}
+                        \item \textbf{Rôle} : Route les messages d'invitation vers \texttt{InvitationManager}.
+                        \item \textbf{Modifications} :
+                              \begin{itemize}
+                                  \item Ajout d'une méthode \texttt{handleInvitationMessage()} pour traiter les messages F.40.
+                                  \item Ajout d'un \texttt{InvitationManager} comme attribut.
+                              \end{itemize}
+                    \end{itemize}
+          \end{itemize}
+
+    \item \textbf{Module \texttt{model/}} :
+          \begin{itemize}
+              \item \texttt{GameSession.java} (modifiée) :
+                    \begin{itemize}
+                        \item \textbf{Rôle} : Représente une partie en cours.
+                        \item \textbf{Modifications} :
+                              \begin{itemize}
+                                  \item Ajout d'un constructeur pour créer une session à partir d'une \texttt{Invitation}.
+                                  \item Ajout d'une méthode \texttt{addPlayer()} pour ajouter les joueurs après ACCEPT.
+                              \end{itemize}
+                    \end{itemize}
+          \end{itemize}
+\end{itemize}
+
+\subsubsection{Validation du Besoin} \label{subsubsec:f40_validation}
+Pour valider que la fonctionnalité F.40 est correctement implémentée, nous utilisons une combinaison de tests unitaires, d'intégration et de scénarios utilisateur.
+
+\begin{itemize}
+    \item \textbf{Tests } :
+          \begin{itemize}
+              \item \textbf{Scénario 1} : 2 clients + 1 serveur.
+                    \begin{itemize}
+                        \item Client A envoie une invitation à Client B.
+                        \item Client B accepte.
+                        \item Vérifier que la \texttt{GameSession} est créée côté serveur.
+                        \item Vérifier que les deux clients reçoivent \texttt{GAME\_START}.
+                    \end{itemize}
+
+              \item \textbf{Scénario 2} : Timeout.
+                    \begin{itemize}
+                        \item Client A envoie une invitation à Client B.
+                        \item Client B ne répond pas.
+                        \item Après 300 secondes, vérifier que Client A reçoit \texttt{TIMEOUT}.
+                    \end{itemize}
+
+              \item \textbf{Scénario 3} : Annulation.
+                    \begin{itemize}
+                        \item Client A envoie une invitation à Client B.
+                        \item Client A annule avant que Client B ne réponde.
+                        \item Vérifier que Client B reçoit \texttt{CANCEL}.
+                    \end{itemize}
+          \end{itemize}
+\end{itemize}
+
+%------------------------------------------------------------------------------
+%	BIBLIOGRAPHY
+%------------------------------------------------------------------------------
+
+\nocite{*}
+\bibliographystyle{plain}
+\bibliography{bibliography}
+
+\begin{thebibliography}{5}
+    \bibitem{ameneyro_2020}
+    Ameneyro, F. V., Galván, E., \& Kuri Morales, Á. F. (2020).
+    \textit{Playing Carcassonne with Monte Carlo Tree Search}.
+
+    \bibitem{carcassonne_rules_2014}
+    Wrede, K.-J. (2014).
+    \textit{Carcassonne: Official Rules and Expansions}.
+
+    \bibitem{heyden_2009}
+    Heyden, C. (2009).
+    \textit{Implementing a Computer Player for Carcassonne}.
+
+    \bibitem{osdev_rng}
+    OSDev Wiki. (2023). \textit{Random Number Generator}. \url{https://wiki.osdev.org/Random_Number_Generator}
+
+    \bibitem{developpez_network}
+    Développez.com. (2023).
+    \textit{Tutoriel Java : La programmation réseau}.
+    \url{https://gfx.developpez.com/tutoriel/java/network/}
+\end{thebibliography}
+
+\end{document}
+    

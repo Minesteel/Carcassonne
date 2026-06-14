@@ -1,0 +1,101 @@
+{
+  "total_tiles": 72,
+  "deck": [
+    {
+      "code": "FFFF/m",
+      "quantity": 4
+    },
+    {
+      "code": "FFFR/m",
+      "quantity": 2
+    },
+    {
+      "code": "CFFF",
+      "quantity": 5
+    },
+    {
+      "code": "FCFC/f",
+      "quantity": 3
+    },
+    {
+      "code": "CFCF/c",
+      "quantity": 1
+    },
+    {
+      "code": "CFCF/b",
+      "quantity": 2
+    },
+    {
+      "code": "CCCC/b",
+      "quantity": 1
+    },
+    {
+      "code": "FFCC",
+      "quantity": 2
+    },
+    {
+      "code": "CCFF",
+      "quantity": 3
+    },
+    {
+      "code": "CCFF/b",
+      "quantity": 2
+    },
+    {
+      "code": "CCCF",
+      "quantity": 3
+    },
+    {
+      "code": "CCCF/b",
+      "quantity": 1
+    },
+    {
+      "code": "CCCR",
+      "quantity": 1
+    },
+    {
+      "code": "CCCR/b",
+      "quantity": 2
+    },
+    {
+      "code": "FRFR",
+      "quantity": 8
+    },
+    {
+      "code": "FFRR",
+      "quantity": 9
+    },
+    {
+      "code": "CRFR",
+      "quantity": 4
+    },
+    {
+      "code": "CFRR",
+      "quantity": 3
+    },
+    {
+      "code": "CRRF",
+      "quantity": 3
+    },
+    {
+      "code": "CCRR",
+      "quantity": 3
+    },
+    {
+      "code": "CCRR/b",
+      "quantity": 2
+    },
+    {
+      "code": "FRRR",
+      "quantity": 4
+    },
+    {
+      "code": "CRRR",
+      "quantity": 3
+    },
+    {
+      "code": "RRRR",
+      "quantity": 1
+    }
+  ]
+}

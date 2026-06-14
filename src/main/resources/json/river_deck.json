@@ -1,0 +1,45 @@
+{
+  "total_tiles": 12,
+  "deck": [
+    {
+      "code": "FFSF",
+      "quantity": 1
+    },
+    {
+      "code": "FSRS/m",
+      "quantity": 1
+    },
+    {
+      "code": "FSFS",
+      "quantity": 2
+    },
+    {
+      "code": "FFSS",
+      "quantity": 2
+    },
+    {
+      "code": "CSCS",
+      "quantity": 1
+    },
+    {
+      "code": "CCSS",
+      "quantity": 1
+    },
+    {
+      "code": "CCSS",
+      "quantity": 1
+    },
+    {
+      "code": "RSRS",
+      "quantity": 1
+    },
+    {
+      "code": "RRSS",
+      "quantity": 1
+    },
+    {
+      "code": "FFSF",
+      "quantity": 1
+    }
+  ]
+}
